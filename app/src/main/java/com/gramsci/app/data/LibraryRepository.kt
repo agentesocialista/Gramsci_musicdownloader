@@ -134,7 +134,7 @@ class LibraryRepository(context: Context) {
                         artist = meta.artist.ifBlank { track.artist },
                         album = meta.album.ifBlank { track.album },
                         duration = if (meta.duration > 0) meta.duration else track.duration,
-                        coverPath = meta.coverPath ?: track.coverPath,
+                        coverPath = meta.coverPath,
                     ),
                 )
                 count++

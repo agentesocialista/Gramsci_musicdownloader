@@ -25,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -438,9 +438,9 @@ private fun BoxWithIcon(showCover: Boolean, path: String?) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Default.PlayArrow,
+                Icons.Default.MusicNote,
                 contentDescription = null,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(56.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -496,7 +496,12 @@ private fun SmallCover(path: String?, settings: Settings) {
             modifier = modifier,
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null)
+            Icon(
+                Icons.Default.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

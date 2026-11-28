@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -415,8 +416,9 @@ private fun SheetCover(track: TrackEntity?, settings: Settings, size: androidx.c
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Default.PlayArrow,
+                Icons.Default.MusicNote,
                 contentDescription = null,
+                modifier = Modifier.size((size * 0.4f).coerceIn(20.dp, 96.dp)),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
