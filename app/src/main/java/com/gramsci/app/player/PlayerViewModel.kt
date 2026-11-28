@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+
+data class QueueItem(
+    val title: String,
+    val coverPath: String?,
+)
 
 data class PlayerUiState(
     val hasTrack: Boolean = false,
@@ -26,7 +32,7 @@ data class PlayerUiState(
     val album: String = "",
     val currentIndex: Int = 0,
     val queueSize: Int = 0,
-    val queue: List<String> = emptyList(),
+    val queue: List<QueueItem> = emptyList(),
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
@@ -67,7 +73,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val controller = _controller.value ?: return
         val item = controller.currentMediaItem
         val queue = (0 until controller.mediaItemCount).mapNotNull { index ->
-            controller.getMediaItemAt(index).mediaMetadata.title?.toString()
+            val item = controller.getMediaItemAt(index)
+            val title = item.mediaMetadata.title?.toString() ?: return@mapNotNull null
+            val cover = item.mediaMetadata.artworkUri?.path?.takeIf { path ->
+                path.isNotBlank() && File(path).exists()
+            }
+            QueueItem(title, cover)
         }
         _uiState.value = PlayerUiState(
             hasTrack = item != null,
@@ -134,18 +145,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun moveInQueue(from: Int, to: Int) = _controller.value?.moveMediaItem(from, to)
 
-    private fun toMediaItem(track: TrackEntity): MediaItem =
-        MediaItem.Builder()
+    private fun toMediaItem(track: TrackEntity): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+        val cover = track.coverPath?.takeIf { it.isNotBlank() && File(it).exists() }
+        if (cover != null) metadata.setArtworkUri(Uri.fromFile(File(cover)))
+        return MediaItem.Builder()
             .setUri(Uri.parse(track.contentUri))
             .setMediaId(track.id)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.artist)
-                    .setAlbumTitle(track.album)
-                    .build(),
-            )
+            .setMediaMetadata(metadata.build())
             .build()
+    }
 
     override fun onCleared() {
         _controller.value?.let { controller ->

@@ -361,13 +361,15 @@ private fun ExpandedPlayer(
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    itemsIndexed(ui.queue) { index, title ->
+                    itemsIndexed(ui.queue) { index, item ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            CoverBox(item.coverPath, settings, 48.dp)
+                            Spacer(Modifier.width(12.dp))
                             Text(
-                                "${index + 1}. $title",
+                                "${index + 1}. ${item.title}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (index == ui.currentIndex) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurface,
@@ -399,8 +401,11 @@ private fun ExpandedPlayer(
 }
 
 @Composable
-private fun SheetCover(track: TrackEntity?, settings: Settings, size: androidx.compose.ui.unit.Dp) {
-    val path = track?.coverPath
+private fun SheetCover(track: TrackEntity?, settings: Settings, size: androidx.compose.ui.unit.Dp) =
+    CoverBox(track?.coverPath, settings, size)
+
+@Composable
+private fun CoverBox(path: String?, settings: Settings, size: androidx.compose.ui.unit.Dp) {
     val show = settings.showCovers && path != null && File(path).exists()
     val modifier = Modifier.size(size).clip(RoundedCornerShape(if (size > 100.dp) 12.dp else 4.dp))
     if (show) {

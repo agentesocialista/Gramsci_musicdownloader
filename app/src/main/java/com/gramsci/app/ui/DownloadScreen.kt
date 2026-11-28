@@ -1,8 +1,10 @@
 package com.gramsci.app.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,13 +43,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import coil.compose.AsyncImage
 import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.Settings
 import com.gramsci.app.download.DownloadItem
 import com.gramsci.app.download.DownloadManager
 import com.gramsci.app.download.DownloadService
@@ -54,7 +63,7 @@ import com.gramsci.app.python.YtDlpBridge
 import kotlinx.coroutines.launch
 
 @Composable
-fun DownloadScreen(repository: LibraryRepository) {
+fun DownloadScreen(repository: LibraryRepository, settings: Settings) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
@@ -136,7 +145,7 @@ fun DownloadScreen(repository: LibraryRepository) {
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(queue, key = { it.id }) { item -> QueueRow(item) }
+            items(queue, key = { it.id }) { item -> QueueRow(item, settings) }
         }
         Spacer(Modifier.height(80.dp))
     }
@@ -145,6 +154,7 @@ fun DownloadScreen(repository: LibraryRepository) {
         PlaylistSelectionDialog(
             playlist = selectedPlaylist,
             repository = repository,
+            settings = settings,
             onDismiss = { playlist = null },
             onDownload = { startDownload(it) },
         )
@@ -152,9 +162,36 @@ fun DownloadScreen(repository: LibraryRepository) {
 }
 
 @Composable
-private fun QueueRow(item: DownloadItem) {
+private fun DownloadCover(url: String?, settings: Settings, size: androidx.compose.ui.unit.Dp = 48.dp) {
+    val modifier = Modifier.size(size).clip(RoundedCornerShape(4.dp))
+    if (settings.showCovers && !url.isNullOrBlank()) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size((size * 0.4f).coerceIn(20.dp, 96.dp)),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(item: DownloadItem, settings: Settings) {
     Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            DownloadCover(item.thumbnail, settings)
+            Spacer(Modifier.width(12.dp))
             Text(
                 item.title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -195,6 +232,7 @@ private fun QueueRow(item: DownloadItem) {
 private fun PlaylistSelectionDialog(
     playlist: ProbeResult.Playlist,
     repository: LibraryRepository,
+    settings: Settings,
     onDismiss: () -> Unit,
     onDownload: (List<DownloadItem>) -> Unit,
 ) {
@@ -252,6 +290,8 @@ private fun PlaylistSelectionDialog(
                                     selected = if (checked) selected + item.id else selected - item.id
                                 },
                             )
+                            DownloadCover(item.thumbnail, settings, 40.dp)
+                            Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.title, style = MaterialTheme.typography.bodyMedium)
                                 if (disabled) {

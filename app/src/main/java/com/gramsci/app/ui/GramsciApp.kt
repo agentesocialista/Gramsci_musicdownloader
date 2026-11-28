@@ -118,7 +118,7 @@ private fun MainShell(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (selectedTab) {
                 0 -> ListenScreen(repository, playerViewModel, settings, settingsStore)
-                1 -> DownloadScreen(repository)
+                1 -> DownloadScreen(repository, settings)
             }
             Box(modifier = Modifier.align(Alignment.BottomCenter)) {
                 PlayerSheet(playerViewModel, repository, settings)
