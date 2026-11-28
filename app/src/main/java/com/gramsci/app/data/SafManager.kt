@@ -96,6 +96,32 @@ class SafManager(private val context: Context) {
         null
     }
 
+    /** Copies a document from the SAF folder into an app-private temporary file. */
+    fun readIntoFile(tree: Uri, displayName: String, target: File): Boolean {
+        return try {
+            val uri = findDocument(tree, displayName) ?: return false
+            resolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { input.copyTo(it) }
+            } ?: return false
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Replaces an existing document in the SAF folder with the given local file. */
+    fun replaceFrom(tree: Uri, displayName: String, source: File): Boolean {
+        return try {
+            val uri = findDocument(tree, displayName) ?: return false
+            resolver.openOutputStream(uri, "wt")?.use { output ->
+                source.inputStream().use { it.copyTo(output) }
+            } ?: return false
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun writeText(tree: Uri, displayName: String, text: String): Uri? {
         val parent = DocumentsContract.buildDocumentUriUsingTree(
             tree,
@@ -112,6 +138,15 @@ class SafManager(private val context: Context) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Best-effort filesystem path, used to ask MediaScanner to refresh a file. */
+    fun filePath(tree: Uri, displayName: String): String? = try {
+        val parts = DocumentsContract.getTreeDocumentId(tree).split(":", limit = 2)
+        if (parts.size != 2 || parts[0] != "primary") null
+        else File(android.os.Environment.getExternalStorageDirectory(), parts[1]).resolve(displayName).absolutePath
+    } catch (_: Exception) {
+        null
     }
 
     private fun childUri(tree: Uri): Uri = DocumentsContract.buildChildDocumentsUriUsingTree(

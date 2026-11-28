@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
@@ -27,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 
 class DownloadService : Service() {
@@ -146,21 +148,31 @@ class DownloadService : Service() {
             return
         }
 
+        val finalItem = ProbeItem(
+            id = safeId,
+            title = meta.title.ifBlank { item.title },
+            url = item.url,
+            duration = if (meta.duration > 0) meta.duration else item.duration,
+            thumbnail = meta.thumbnail ?: item.thumbnail,
+            artist = meta.artist.ifBlank { item.artist },
+            album = meta.album.ifBlank { item.album },
+            trackNumber = item.trackNumber,
+            trackCount = item.trackCount,
+        )
+        val cover = repository.fetchCover(safeId, finalItem.thumbnail)
+
+        // Musicolet and other players read the tags inside the audio file, not
+        // our sidecar. Write them before copying into the SAF folder.
+        val tagged = YtDlpBridge.tagFile(produced, tagMetadata(nativeInfo, finalItem), cover)
+
         val extension = produced.extension.ifBlank { "m4a" }
         val uri = saf.copyIntoFolder(folder, produced, "$safeId.$extension")
         if (uri == null) {
             fail(item, "Impossibile scrivere nella cartella scelta")
         } else {
-            val finalItem = ProbeItem(
-                id = safeId,
-                title = meta.title.ifBlank { item.title },
-                url = item.url,
-                duration = if (meta.duration > 0) meta.duration else item.duration,
-                thumbnail = meta.thumbnail ?: item.thumbnail,
-                artist = meta.artist.ifBlank { item.artist },
-                album = meta.album.ifBlank { item.album },
-            )
-            val cover = repository.fetchCover(safeId, finalItem.thumbnail)
+            saf.filePath(folder, "$safeId.$extension")?.let { path ->
+                MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf("audio/mp4"), null)
+            }
             repository.save(finalItem, uri.toString(), cover)
 
             // Keep a copy of the metadata outside the app-private data, so that
@@ -174,7 +186,8 @@ class DownloadService : Service() {
 
             DownloadManager.update(item.id, DownloadState.DONE)
             showProgress(
-                if (sidecarWritten) "Scaricato: ${item.title}" else "Scaricato: ${item.title} (metadati non salvati)",
+                if (sidecarWritten && tagged) "Scaricato: ${item.title}"
+                else "Scaricato: ${item.title} (metadati parziali)",
                 1f,
             )
         }
@@ -182,6 +195,31 @@ class DownloadService : Service() {
         produced.delete()
         nativeInfo?.delete()
         progressFile.delete()
+    }
+
+    /** Full yt-dlp info enriched with the values we already hold in the app. */
+    private fun tagMetadata(nativeInfo: File?, item: ProbeItem): String {
+        val json = try {
+            nativeInfo?.takeIf { it.exists() }?.readText()?.let { JSONObject(it) } ?: JSONObject()
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        fun fill(key: String, value: String) {
+            val current = json.opt(key)?.toString().orEmpty()
+            if (current.isBlank() || current.equals("null", ignoreCase = true)) {
+                json.put(key, value)
+            }
+        }
+        fill("title", item.title)
+        fill("artist", item.artist)
+        fill("album", item.album)
+        if (json.optInt("playlist_index", 0) == 0 && item.trackNumber > 0) {
+            json.put("playlist_index", item.trackNumber)
+        }
+        if (json.optInt("playlist_count", 0) == 0 && item.trackCount > 0) {
+            json.put("playlist_count", item.trackCount)
+        }
+        return json.toString()
     }
 
     private fun fail(item: DownloadItem, message: String) {

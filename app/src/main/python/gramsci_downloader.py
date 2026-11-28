@@ -9,6 +9,8 @@ import os
 
 from yt_dlp import YoutubeDL
 
+from gramsci_tags import write_m4a_tags
+
 _META_KEYS = (
     "id",
     "title",
@@ -18,8 +20,15 @@ _META_KEYS = (
     "url",
     "uploader",
     "channel",
+    "artist",
+    "artists",
     "album",
     "track",
+    "track_number",
+    "playlist_index",
+    "playlist_count",
+    "release_year",
+    "upload_date",
     "genre",
 )
 
@@ -109,3 +118,46 @@ def download(url, directory, video_id, progress_file):
         return json.dumps({"ok": False, "message": "Download non riuscito"})
 
     return json.dumps({"ok": True, **_meta(info)})
+
+
+def tag_file(path, metadata, cover_path=None):
+    """Write playable metadata into an audio file already on disk.
+
+    The sidecar keeps the full yt-dlp information, but other players read the
+    tags inside the audio file, so both are written.
+    """
+    try:
+        info = json.loads(metadata) if isinstance(metadata, str) else metadata
+    except Exception as exc:
+        return json.dumps({"ok": False, "message": str(exc)})
+
+    def clean(value):
+        """yt-dlp and Android both use the word 'null' for missing values."""
+        if value is None:
+            return ""
+        text = str(value).strip()
+        return "" if text.lower() in ("null", "none", "unknown", "<unknown>") else text
+
+    artists = info.get("artists") or []
+    artist = (
+        clean(info.get("artist"))
+        or clean(artists[0] if isinstance(artists, list) and artists else "")
+        or clean(info.get("uploader"))
+        or clean(info.get("channel"))
+    )
+    upload_date = clean(info.get("upload_date"))
+    ok = write_m4a_tags(
+        path,
+        title=clean(info.get("title")) or clean(info.get("track")),
+        artist=artist,
+        album=clean(info.get("album")),
+        album_artist=artist,
+        track=info.get("track_number") or info.get("playlist_index") or 0,
+        total=info.get("playlist_count") or 0,
+        year=clean(info.get("release_year")) or upload_date[:4],
+        genre=clean(info.get("genre")),
+        cover=cover_path,
+    )
+    return json.dumps(
+        {"ok": ok, "message": None if ok else "Formato audio non compatibile"}
+    )

@@ -22,6 +22,8 @@ data class DownloadItem(
     val artist: String,
     val album: String,
     val duration: Long,
+    val trackNumber: Int = 0,
+    val trackCount: Int = 0,
     val state: DownloadState = DownloadState.QUEUED,
     val progress: Float = -1f,
     val error: String? = null,
@@ -35,6 +37,8 @@ data class DownloadItem(
             artist = item.artist,
             album = item.album,
             duration = item.duration,
+            trackNumber = item.trackNumber,
+            trackCount = item.trackCount,
         )
     }
 }

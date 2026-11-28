@@ -1,8 +1,10 @@
 package com.gramsci.app.data
 
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.Uri
 import com.gramsci.app.python.ProbeItem
+import com.gramsci.app.python.YtDlpBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -86,21 +88,48 @@ class MetadataStore(
             written
         }
 
+    /**
+     * Adds embedded tags to audio files downloaded before tags were supported.
+     * Uses the sidecar kept next to each file, so no network is needed.
+     */
+    suspend fun tagExistingFiles(): Int = withContext(Dispatchers.IO) {
+        val tree = tree() ?: return@withContext 0
+        val documents = saf.listDocuments(tree).toSet()
+        val tempDir = File(context.cacheDir, "tag-existing").apply { mkdirs() }
+        var count = 0
+        for (name in saf.listDocuments(tree)) {
+            if (!name.startsWith(PREFIX) || !name.endsWith(INFO_SUFFIX)) continue
+            val base = name.removePrefix(PREFIX).removeSuffix(INFO_SUFFIX)
+            val audio = MP4_EXTENSIONS.firstOrNull { "$base.$it" in documents } ?: continue
+            val audioName = "$base.$audio"
+            val jsonText = saf.readBytes(tree, name)?.toString(Charsets.UTF_8) ?: continue
+            val temp = File(tempDir, audioName)
+            try {
+                if (!saf.readIntoFile(tree, audioName, temp)) continue
+                if (!YtDlpBridge.tagFile(temp, jsonText, restoreCover(tree, base))) continue
+                if (saf.replaceFrom(tree, audioName, temp)) {
+                    saf.filePath(tree, audioName)?.let { path ->
+                        MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf("audio/mp4"), null)
+                    }
+                    count++
+                }
+            } finally {
+                temp.delete()
+            }
+        }
+        count
+    }
+
     private fun restoreCover(tree: Uri, base: String): String? {
         val bytes = saf.readBytes(tree, "$PREFIX$base.jpg") ?: return null
-        return try {
-            val dir = File(context.filesDir, "covers").apply { mkdirs() }
-            val safe = base.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            val file = File(dir, "$safe.jpg")
-            file.writeBytes(bytes)
-            file.absolutePath
-        } catch (_: Exception) {
-            null
-        }
+        val dir = File(context.filesDir, "covers").apply { mkdirs() }
+        val safe = base.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return CoverStore.writeJpeg(dir, "$safe.jpg", bytes)
     }
 
     companion object {
         private const val PREFIX = ".gramsci-"
         private const val INFO_SUFFIX = ".info.json"
+        private val MP4_EXTENSIONS = listOf("m4a", "m4b", "aac", "mp4")
     }
 }

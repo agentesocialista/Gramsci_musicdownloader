@@ -15,6 +15,8 @@ data class ProbeItem(
     val thumbnail: String?,
     val artist: String,
     val album: String,
+    val trackNumber: Int = 0,
+    val trackCount: Int = 0,
 )
 
 sealed interface ProbeResult {
@@ -78,6 +80,25 @@ object YtDlpBridge {
         }
     }
 
+    /** Writes embedded M4A tags into a local file. Safe to call on any audio file. */
+    suspend fun tagFile(
+        file: File,
+        metadata: String,
+        coverPath: String?,
+    ): Boolean = withContext(dispatcher) {
+        try {
+            val result = module().callAttr(
+                "tag_file",
+                file.absolutePath,
+                metadata,
+                coverPath.orEmpty(),
+            ).toString()
+            JSONObject(result).optBoolean("ok")
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun readProgress(file: File): ProgressInfo? {
         if (!file.exists()) return null
         return try {
@@ -113,29 +134,51 @@ object YtDlpBridge {
         }
     }
 
+    /** optString() returns the literal "null" for JSON null values on Android. */
+    private fun jsonText(obj: JSONObject, key: String): String {
+        val value = obj.opt(key) ?: return ""
+        val text = value.toString()
+        return if (text.equals("null", ignoreCase = true)) "" else text
+    }
+
     private fun parseItem(obj: JSONObject): ProbeItem {
-        val id = obj.optString("id")
+        val id = jsonText(obj, "id")
         return ProbeItem(
             id = id,
-            title = obj.optString("title", id),
-            url = obj.optString("url", "https://www.youtube.com/watch?v=$id"),
+            title = jsonText(obj, "title").ifBlank { id },
+            url = jsonText(obj, "url").ifBlank { "https://www.youtube.com/watch?v=$id" },
             duration = obj.optLong("duration"),
-            thumbnail = if (obj.isNull("thumbnail")) null else obj.optString("thumbnail"),
-            artist = obj.optString("uploader").ifBlank { obj.optString("channel") },
-            album = obj.optString("album"),
+            thumbnail = jsonText(obj, "thumbnail").ifBlank { null },
+            artist = preferredArtist(obj),
+            album = jsonText(obj, "album"),
+            trackNumber = obj.optInt("playlist_index", obj.optInt("track_number", 0)),
+            trackCount = obj.optInt("playlist_count", 0),
         )
+    }
+
+    private fun preferredArtist(obj: JSONObject): String {
+        val artists = obj.optJSONArray("artists")
+        val first = if (artists != null && artists.length() > 0) {
+            artists.opt(0)?.toString().orEmpty()
+        } else {
+            ""
+        }
+        return jsonText(obj, "artist")
+            .ifBlank { first }
+            .ifBlank { jsonText(obj, "uploader") }
+            .ifBlank { jsonText(obj, "channel") }
     }
 
     private fun parseMeta(json: String): DownloadMeta {
         val obj = JSONObject(json)
         return DownloadMeta(
             ok = obj.optBoolean("ok"),
-            title = obj.optString("title"),
-            artist = obj.optString("uploader").ifBlank { obj.optString("channel") },
-            album = obj.optString("album"),
+            title = jsonText(obj, "title"),
+            artist = preferredArtist(obj),
+            album = jsonText(obj, "album"),
             duration = obj.optLong("duration"),
-            thumbnail = if (obj.isNull("thumbnail")) null else obj.optString("thumbnail"),
-            message = if (obj.isNull("message")) null else obj.optString("message"),
+            thumbnail = jsonText(obj, "thumbnail").ifBlank { null },
+            message = jsonText(obj, "message").ifBlank { null },
         )
     }
 }

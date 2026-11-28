@@ -46,7 +46,9 @@ Gramsci scarica l'audio in una cartella privata e lo copia nella cartella scelta
 
 Ogni download genera tre file nella cartella che hai scelto: l'audio, `.gramsci-<id>.info.json` con titolo, artista, album e durata, e `.gramsci-<id>.jpg` con la copertina. Sono file normali: se disinstalli l'app, il database e le copertine private spariscono, ma quei dati restano. Dopo una reinstallazione basta riselezionare la cartella e avviare la scansione per ritrovare titoli e copertine originali.
 
-Per i brani scaricati prima che esistesse questo meccanismo, **Impostazioni → Recupera metadati mancanti** ricostruisce i file di supporto partendo dall'ID video presente nel nome del file. La scansione della libreria esclude gli audio di messaggistica, come WhatsApp, Telegram, Signal e simili.
+**I metadati sono dentro il file audio.** Titolo, artista, artista dell'album, album, anno, genere, numero di traccia e copertina vengono scritti negli atomi MP4 standard (`ilst`) dell'M4A, senza ffmpeg né librerie aggiuntive. Così i brani scaricati si aprono correttamente in qualsiasi lettore, per esempio **Musicolet**, che mostra il titolo vero invece del nome casuale basato sull'ID video e l'artista giusto invece di *unknown*. La copertina viene convertita in JPEG prima di essere incorporata.
+
+Per i file scaricati con una versione precedente, **Impostazioni → Scrivi tag nei file scaricati** riscrive i tag dentro l'audio usando i file di supporto già presenti, senza scaricare nulla. **Recupera metadati mancanti** ricostruisce invece i file di supporto partendo dall'ID video presente nel nome del file. La scansione della libreria esclude gli audio di messaggistica, come WhatsApp, Telegram, Signal e simili.
 
 ---
 

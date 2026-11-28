@@ -178,12 +178,9 @@ class LibraryRepository(context: Context) {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
             connection.requestMethod = "GET"
-            connection.inputStream.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.isEmpty()) return@withContext null
-                file.writeBytes(bytes)
-            }
-            file.absolutePath
+            val bytes = connection.inputStream.use { it.readBytes() }
+            if (bytes.isEmpty()) return@withContext null
+            CoverStore.writeJpeg(dir, "$safeId.jpg", bytes)
         } catch (_: Exception) {
             null
         }

@@ -97,6 +97,7 @@ fun ListenScreen(
     var openAlbum by remember { mutableStateOf<AlbumView?>(null) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var folderMessage by remember { mutableStateOf<String?>(null) }
+    var tagsBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val saf = remember { SafManager(context) }
@@ -302,8 +303,9 @@ fun ListenScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Metadati", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "I titoli e le copertine dei brani scaricati vengono salvati accanto all'audio, " +
-                            "così restano disponibili anche dopo una reinstallazione.",
+                        "Titolo, artista, album, anno, numero traccia e copertina vengono scritti dentro " +
+                            "il file audio, così gli altri lettori li mostrano correttamente. " +
+                            "Una copia dei metadati resta accanto all'audio per sopravvivere a una reinstallazione.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -319,6 +321,23 @@ fun ListenScreen(
                             }
                         },
                     ) { Text("Recupera metadati mancanti") }
+                    TextButton(
+                        enabled = !tagsBusy,
+                        onClick = {
+                            tagsBusy = true
+                            scope.launch {
+                                val updated = metadataStore.tagExistingFiles()
+                                scanMessage = if (updated > 0) {
+                                    "$updated file aggiornati con titolo, artista, album e copertina"
+                                } else {
+                                    "Nessun file audio da aggiornare"
+                                }
+                                tagsBusy = false
+                            }
+                        },
+                    ) {
+                        Text(if (tagsBusy) "Scrittura in corso…" else "Scrivi tag nei file scaricati")
+                    }
                     if (scanMessage != null) {
                         Text(
                             scanMessage!!,
