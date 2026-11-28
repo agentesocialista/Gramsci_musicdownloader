@@ -1,5 +1,7 @@
 package com.gramsci.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,7 +52,11 @@ fun GramsciApp(
         navController = navController,
         startDestination = if (settings.onboardingDone) "main" else "onboarding",
     ) {
-        composable("onboarding") {
+        composable(
+            "onboarding",
+            enterTransition = { screenEnter() },
+            exitTransition = { screenExit() },
+        ) {
             OnboardingScreen(
                 settings = settings,
                 settingsStore = settingsStore,
@@ -67,6 +73,8 @@ fun GramsciApp(
         composable(
             route = "main?tab={tab}",
             arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
+            enterTransition = { screenEnter() },
+            exitTransition = { screenExit() },
         ) { backStackEntry ->
             MainShell(
                 settings = settings,
@@ -116,9 +124,18 @@ private fun MainShell(
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when (selectedTab) {
-                0 -> ListenScreen(repository, playerViewModel, settings, settingsStore)
-                1 -> DownloadScreen(repository, settings)
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    screenEnter(forward) togetherWith screenExit(forward)
+                },
+                label = "schede",
+            ) { tab ->
+                when (tab) {
+                    0 -> ListenScreen(repository, playerViewModel, settings, settingsStore)
+                    1 -> DownloadScreen(repository, settings)
+                }
             }
             Box(modifier = Modifier.align(Alignment.BottomCenter)) {
                 PlayerSheet(playerViewModel, repository, settings)

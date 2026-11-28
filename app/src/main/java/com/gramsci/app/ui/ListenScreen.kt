@@ -5,6 +5,14 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -237,21 +245,35 @@ fun ListenScreen(
             }
         }
     }
-        scanMessage?.let { message ->
-            Snackbar(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-            ) { Text(message) }
+        AnimatedVisibility(
+            visible = scanMessage != null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            enter = slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(240)) +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(targetOffsetY = { it / 2 }, animationSpec = tween(200)) +
+                fadeOut(animationSpec = tween(140)),
+        ) {
+            scanMessage?.let { message -> Snackbar { Text(message) } }
         }
-    openAlbum?.let { album ->
-        BackHandler { openAlbum = null }
-        AlbumScreen(
-            album = album,
-            repository = repository,
-            playerViewModel = playerViewModel,
-            settings = settings,
-            onOpenAlbum = openTrackAlbum,
-            onBack = { openAlbum = null },
-        )
+    AnimatedContent(
+        targetState = openAlbum,
+        transitionSpec = {
+            val forward = targetState != null
+            screenEnter(forward) togetherWith screenExit(forward)
+        },
+        label = "album",
+    ) { album ->
+        if (album != null) {
+            BackHandler { openAlbum = null }
+            AlbumScreen(
+                album = album,
+                repository = repository,
+                playerViewModel = playerViewModel,
+                settings = settings,
+                onOpenAlbum = openTrackAlbum,
+                onBack = { openAlbum = null },
+            )
+        }
     }
     }
 

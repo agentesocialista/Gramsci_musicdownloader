@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -72,10 +74,19 @@ fun OnboardingScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        when (step) {
-            0 -> FolderStep(settings, settingsStore, saf, scope)
-            1 -> PermissionStep()
-            2 -> AppearanceStep(settings, settingsStore, scope)
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val forward = targetState > initialState
+                screenEnter(forward) togetherWith screenExit(forward)
+            },
+            label = "passaggi configurazione",
+        ) { currentStep ->
+            when (currentStep) {
+                0 -> FolderStep(settings, settingsStore, saf, scope)
+                1 -> PermissionStep()
+                2 -> AppearanceStep(settings, settingsStore, scope)
+            }
         }
 
         Row(
