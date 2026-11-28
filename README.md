@@ -115,6 +115,6 @@ app/src/main/java/.../update    controllo release GitHub
 
 ## Stato
 
-Versione corrente: **0.1.0**. Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti e controllo aggiornamenti.
+Versione corrente: **0.1.0**. Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti, controllo aggiornamenti e dialog "Ignora ottimizzazione batteria" (con fallback alla lista completa per le ROM che non supportano il dialog diretto).
 
 Da verificare su dispositivo fisico: riproduzione a schermo spento per sessioni lunghe, provider SAF su SD card, eventuali variazioni dei formati audio di YouTube.

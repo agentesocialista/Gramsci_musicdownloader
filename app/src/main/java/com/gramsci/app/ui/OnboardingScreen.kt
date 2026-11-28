@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -141,6 +143,44 @@ private fun PermissionStep() {
                 ?.isIgnoringBatteryOptimizations(context.packageName) ?: false,
         )
     }
+    var batteryMessage by remember { mutableStateOf<String?>(null) }
+
+    fun openBatteryList() {
+        val intent = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        try {
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+            } else {
+                batteryMessage = "Questo dispositivo non offre le impostazioni per la batteria."
+            }
+        } catch (_: Exception) {
+            batteryMessage = "Impossibile aprire le impostazioni per la batteria."
+        }
+    }
+
+    fun openBatterySettings() {
+        val intent = Intent(
+            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+        try {
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+                // Some ROMs close this dialog immediately. If we are still here and nothing
+                // changed, show the full list where the user can pick the app manually.
+                Handler(Looper.getMainLooper()).postDelayed({
+                    val resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    val granted = context.getSystemService(PowerManager::class.java)
+                        ?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+                    if (resumed && !granted) openBatteryList()
+                }, 1200)
+                return
+            }
+        } catch (_: Exception) {
+            // Fall through to the generic settings list.
+        }
+        openBatteryList()
+    }
 
     fun refreshStates() {
         notificationsGranted = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -182,18 +222,11 @@ private fun PermissionStep() {
             label = "Esecuzione a schermo spento",
             granted = batteryGranted,
             actionLabel = "Ignora ottimizzazione batteria",
-            onClick = {
-                try {
-                    val intent = Intent(
-                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}"),
-                    )
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                    // Some devices do not implement this settings page.
-                }
-            },
+            onClick = { openBatterySettings() },
         )
+        batteryMessage?.let { message ->
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
