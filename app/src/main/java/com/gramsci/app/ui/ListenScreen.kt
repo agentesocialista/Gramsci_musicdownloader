@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.MetadataRecovery
+import com.gramsci.app.data.MetadataStore
 import com.gramsci.app.data.SafManager
 import com.gramsci.app.data.Settings
 import com.gramsci.app.data.SettingsStore
@@ -91,6 +93,9 @@ fun ListenScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val saf = remember { SafManager(context) }
+    val metadataStore = remember(settings.folderUri) {
+        MetadataStore(context, saf, settings.folderUri)
+    }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -114,11 +119,15 @@ fun ListenScreen(
     ) { granted ->
         if (granted) {
             scope.launch {
-                val count = repository.importDeviceMusic()
-                scanMessage = if (count > 0) {
-                    "$count brani importati dalla libreria del dispositivo"
-                } else {
-                    "Nessun nuovo brano trovato"
+                val metadata = metadataStore.readAll()
+                val count = repository.importDeviceMusic(metadata)
+                val repaired = repository.repairMetadata(metadata)
+                scanMessage = when {
+                    count > 0 && repaired > 0 ->
+                        "$count brani importati, $repaired titoli ripristinati"
+                    count > 0 -> "$count brani importati dalla libreria del dispositivo"
+                    repaired > 0 -> "$repaired titoli ripristinati dai metadati salvati"
+                    else -> "Nessun nuovo brano trovato"
                 }
             }
         } else {
@@ -251,6 +260,34 @@ fun ListenScreen(
                 }
                 folderMessage?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Metadati", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "I titoli e le copertine dei brani scaricati vengono salvati accanto all'audio, " +
+                            "così restano disponibili anche dopo una reinstallazione.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                val recovered = MetadataRecovery(repository, metadataStore).recoverMissing()
+                                scanMessage = if (recovered > 0) {
+                                    "$recovered brani recuperati da YouTube"
+                                } else {
+                                    "Nessun metadato da recuperare"
+                                }
+                            }
+                        },
+                    ) { Text("Recupera metadati mancanti") }
+                    if (scanMessage != null) {
+                        Text(
+                            scanMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 UpdateSection(settings, settingsStore, scope)
             }

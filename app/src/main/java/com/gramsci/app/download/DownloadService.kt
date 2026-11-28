@@ -13,6 +13,7 @@ import androidx.core.app.PendingIntentCompat
 import com.gramsci.app.MainActivity
 import com.gramsci.app.R
 import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.MetadataStore
 import com.gramsci.app.data.SafManager
 import com.gramsci.app.data.SettingsStore
 import com.gramsci.app.python.ProbeItem
@@ -89,9 +90,11 @@ class DownloadService : Service() {
     private suspend fun process(item: DownloadItem) {
         val safeId = item.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val cache = File(cacheDir, "downloads").apply { mkdirs() }
-        val before = cache.listFiles()?.toSet().orEmpty()
         val progressFile = File(cache, "progress_$safeId.json")
+        val staleInfo = File(cache, "$safeId.info.json")
         progressFile.delete()
+        staleInfo.delete()
+        val before = cache.listFiles()?.toSet().orEmpty()
 
         DownloadManager.update(item.id, DownloadState.DOWNLOADING)
         showProgress("Download: ${item.title}", -1f)
@@ -114,11 +117,16 @@ class DownloadService : Service() {
             return
         }
 
-        val produced = cache.listFiles { file ->
+        val created = cache.listFiles { file ->
             file.isFile && file != progressFile && file !in before
-        }?.maxByOrNull { it.lastModified() }
-            ?: cache.listFiles { file -> file.isFile && file.name.startsWith(safeId) }
-                ?.maxByOrNull { it.lastModified() }
+        }.orEmpty()
+        val produced = created.filter { it.extension.lowercase() in AUDIO_EXTENSIONS }
+            .maxByOrNull { it.lastModified() }
+            ?: cache.listFiles { file ->
+                file.isFile && file.name.startsWith(safeId) && file.extension.lowercase() in AUDIO_EXTENSIONS
+            }?.maxByOrNull { it.lastModified() }
+        val nativeInfo = created.firstOrNull { it.name.endsWith(".info.json") }
+            ?: File(cache, "$safeId.info.json").takeIf { it.exists() }
 
         if (produced == null) {
             fail(item, "File audio non trovato")
@@ -133,6 +141,7 @@ class DownloadService : Service() {
         if (folder == null) {
             fail(item, "Cartella musicale non configurata")
             produced.delete()
+            nativeInfo?.delete()
             progressFile.delete()
             return
         }
@@ -142,25 +151,36 @@ class DownloadService : Service() {
         if (uri == null) {
             fail(item, "Impossibile scrivere nella cartella scelta")
         } else {
-            val cover = repository.fetchCover(safeId, meta.thumbnail ?: item.thumbnail)
-            repository.save(
-                ProbeItem(
-                    id = safeId,
-                    title = meta.title.ifBlank { item.title },
-                    url = item.url,
-                    duration = if (meta.duration > 0) meta.duration else item.duration,
-                    thumbnail = meta.thumbnail ?: item.thumbnail,
-                    artist = meta.artist.ifBlank { item.artist },
-                    album = meta.album.ifBlank { item.album },
-                ),
-                uri.toString(),
-                cover,
+            val finalItem = ProbeItem(
+                id = safeId,
+                title = meta.title.ifBlank { item.title },
+                url = item.url,
+                duration = if (meta.duration > 0) meta.duration else item.duration,
+                thumbnail = meta.thumbnail ?: item.thumbnail,
+                artist = meta.artist.ifBlank { item.artist },
+                album = meta.album.ifBlank { item.album },
             )
+            val cover = repository.fetchCover(safeId, finalItem.thumbnail)
+            repository.save(finalItem, uri.toString(), cover)
+
+            // Keep a copy of the metadata outside the app-private data, so that
+            // uninstalling and reinstalling Gramsci does not lose title/artist/cover.
+            val metadataStore = MetadataStore(this, saf, settings.settings.first().folderUri)
+            val sidecarWritten = if (nativeInfo != null) {
+                metadataStore.writeRaw(safeId, nativeInfo.readText(), cover)
+            } else {
+                metadataStore.write(safeId, finalItem, cover)
+            }
+
             DownloadManager.update(item.id, DownloadState.DONE)
-            showProgress("Scaricato: ${item.title}", 1f)
+            showProgress(
+                if (sidecarWritten) "Scaricato: ${item.title}" else "Scaricato: ${item.title} (metadati non salvati)",
+                1f,
+            )
         }
 
         produced.delete()
+        nativeInfo?.delete()
         progressFile.delete()
     }
 
@@ -203,6 +223,9 @@ class DownloadService : Service() {
     }
 
     companion object {
+        private val AUDIO_EXTENSIONS = setOf(
+            "m4a", "m4b", "mp3", "opus", "ogg", "oga", "webm", "wav", "aac", "flac",
+        )
         private const val CHANNEL_ID = "gramsci_download"
         private const val NOTIFICATION_ID = 101
         const val ACTION_PROCESS = "com.gramsci.app.action.PROCESS_DOWNLOADS"

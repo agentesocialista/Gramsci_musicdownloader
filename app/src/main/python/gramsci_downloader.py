@@ -96,6 +96,7 @@ def download(url, directory, video_id, progress_file):
         "no_warnings": True,
         "noplaylist": True,
         "ignoreerrors": False,
+        "writeinfojson": True,
         "progress_hooks": [progress_hook],
     }
     try:

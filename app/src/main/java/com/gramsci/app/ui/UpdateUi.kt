@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import com.gramsci.app.BuildConfig
 import com.gramsci.app.data.Settings
 import com.gramsci.app.data.SettingsStore
 import com.gramsci.app.update.UpdateInfo
@@ -41,7 +42,10 @@ fun UpdateSection(
     var progress by remember { mutableStateOf(-1f) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Aggiornamenti", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Aggiornamenti · v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.titleMedium,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

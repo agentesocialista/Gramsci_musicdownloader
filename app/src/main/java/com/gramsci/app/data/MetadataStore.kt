@@ -1,0 +1,102 @@
+package com.gramsci.app.data
+
+import android.content.Context
+import android.net.Uri
+import com.gramsci.app.python.ProbeItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+
+data class TrackMetadata(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val duration: Long,
+    val coverPath: String?,
+)
+
+/**
+ * Stores the information that must survive an uninstall next to the audio file,
+ * in the SAF folder chosen by the user. The database and the private cover cache
+ * are deleted with the app; these small sidecars are not.
+ */
+class MetadataStore(
+    private val context: Context,
+    private val saf: SafManager,
+    private val folderUri: String?,
+) {
+    private fun tree(): Uri? = if (folderUri.isNullOrBlank()) null else saf.parse(folderUri)
+
+    suspend fun readAll(): Map<String, TrackMetadata> = withContext(Dispatchers.IO) {
+        val tree = tree() ?: return@withContext emptyMap()
+        val result = mutableMapOf<String, TrackMetadata>()
+
+        for (name in saf.listDocuments(tree)) {
+            if (!name.startsWith(PREFIX) || !name.endsWith(INFO_SUFFIX)) continue
+            val base = name.removePrefix(PREFIX).removeSuffix(INFO_SUFFIX)
+            val text = saf.readBytes(tree, name)?.toString(Charsets.UTF_8) ?: continue
+            val json = try {
+                JSONObject(text)
+            } catch (_: Exception) {
+                continue
+            }
+            result[base] = TrackMetadata(
+                title = json.optString("title").ifBlank { json.optString("track") },
+                artist = json.optString("artist")
+                    .ifBlank { json.optString("uploader") }
+                    .ifBlank { json.optString("channel") },
+                album = json.optString("album"),
+                duration = json.optLong("duration"),
+                coverPath = restoreCover(tree, base),
+            )
+        }
+        result
+    }
+
+    /** Writes a sidecar built from the metadata we already hold in the app. */
+    suspend fun write(base: String, item: ProbeItem, coverPath: String?): Boolean {
+        val json = JSONObject().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("artist", item.artist)
+            put("uploader", item.artist)
+            put("album", item.album)
+            put("duration", item.duration)
+            if (!item.thumbnail.isNullOrBlank()) put("thumbnail", item.thumbnail)
+        }
+        return writeRaw(base, json.toString(), coverPath)
+    }
+
+    /** Writes the info.json produced by yt-dlp, keeping the full source metadata. */
+    suspend fun writeRaw(base: String, jsonText: String, coverPath: String?): Boolean =
+        withContext(Dispatchers.IO) {
+            val tree = tree() ?: return@withContext false
+            val written = saf.writeText(tree, "$PREFIX$base$INFO_SUFFIX", jsonText) != null
+            if (written && !coverPath.isNullOrBlank()) {
+                val source = File(coverPath)
+                if (source.exists()) {
+                    saf.copyIntoFolder(tree, source, "$PREFIX$base.jpg", "image/jpeg")
+                }
+            }
+            written
+        }
+
+    private fun restoreCover(tree: Uri, base: String): String? {
+        val bytes = saf.readBytes(tree, "$PREFIX$base.jpg") ?: return null
+        return try {
+            val dir = File(context.filesDir, "covers").apply { mkdirs() }
+            val safe = base.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val file = File(dir, "$safe.jpg")
+            file.writeBytes(bytes)
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    companion object {
+        private const val PREFIX = ".gramsci-"
+        private const val INFO_SUFFIX = ".info.json"
+    }
+}

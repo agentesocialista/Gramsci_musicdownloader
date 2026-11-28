@@ -47,8 +47,14 @@ class SafManager(private val context: Context) {
             displayName.endsWith(".m4a", true) -> "audio/mp4"
             displayName.endsWith(".mp3", true) -> "audio/mpeg"
             displayName.endsWith(".opus", true) -> "audio/ogg"
+            displayName.endsWith(".jpg", true) -> "image/jpeg"
+            displayName.endsWith(".json", true) -> "application/json"
             else -> "audio/*"
         }
+        return copyIntoFolder(tree, source, displayName, mime)
+    }
+
+    fun copyIntoFolder(tree: Uri, source: File, displayName: String, mime: String): Uri? {
         // createDocument expects a document URI as parent, not a tree URI.
         val parent = DocumentsContract.buildDocumentUriUsingTree(
             tree,
@@ -67,6 +73,51 @@ class SafManager(private val context: Context) {
             null
         }
     }
+
+    fun listDocuments(tree: Uri): List<String> {
+        val children = childUri(tree)
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val names = mutableListOf<String>()
+        resolver.query(children, projection, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                names += if (index >= 0) cursor.getString(index) ?: "" else ""
+            }
+        }
+        return names
+    }
+
+    fun documentUri(tree: Uri, displayName: String): Uri? = findDocument(tree, displayName)
+
+    fun readBytes(tree: Uri, displayName: String): ByteArray? = try {
+        val uri = findDocument(tree, displayName) ?: return null
+        resolver.openInputStream(uri)?.use { it.readBytes() }
+    } catch (_: Exception) {
+        null
+    }
+
+    fun writeText(tree: Uri, displayName: String, text: String): Uri? {
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree),
+        )
+        val target = findDocument(tree, displayName)
+            ?: DocumentsContract.createDocument(resolver, parent, "application/json", displayName)
+            ?: return null
+        return try {
+            resolver.openOutputStream(target, "wt")?.use {
+                it.write(text.toByteArray(Charsets.UTF_8))
+            } ?: return null
+            target
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun childUri(tree: Uri): Uri = DocumentsContract.buildChildDocumentsUriUsingTree(
+        tree,
+        DocumentsContract.getTreeDocumentId(tree),
+    )
 
     private fun findDocument(tree: Uri, displayName: String): Uri? {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(

@@ -10,20 +10,20 @@ Gramsci è un'app Android open source che scarica brani e playlist da YouTube co
 
 ## Un'app pensata per l'ascolto
 
-Gramsci nasce con una precisa idea di interfaccia: Material 3, un solo accento rosso in tema chiaro e scuro, icone invece di emoji, nessun gradiente e nessun colore decorativo. Ogni schermata ha un solo compito, così la musica resta al centro.
+Gramsci ha un'unica idea di interfaccia: Material 3, un solo accento rosso in tema chiaro e scuro, icone invece di emoji, nessun gradiente e nessun colore decorativo. Ogni schermata ha un compito preciso, così la musica resta al centro.
 
-Il player espanso è progettato per l'uso con una mano: copertina e informazioni del brano si adattano all'altezza dello schermo, mentre comandi, seek, preferito e coda sono ancorati in basso, a portata di pollice. La coda si riordina e si modifica senza uscire dalla riproduzione.
+Il player è impaginato come quello di YouTube Music, senza la sezione testi: copertina grande, titolo e artista subito sotto, barra di avanzamento con i tempi, controlli di riproduzione in basso, a portata di pollice. Shuffle, brano precedente, play/pausa, brano successivo e ripeti sono sempre nella stessa posizione; preferito e coda sono raggiungibili senza cambiare schermata. Durante il trascinamento della barra la posizione non viene riscritta a ogni movimento: il salto viene applicato al rilascio, quindi lo scorrimento resta fluido.
 
 ---
 
 ## Cosa puoi fare
 
 ### Ascoltare
-- Libreria con brani, album, EP, preferiti e brani più ascoltati
+- Libreria con brani, album, preferiti e brani più ascoltati
 - Suggerimenti calcolati localmente, senza inviare dati a nessuno
 - Ricerca immediata per titolo, artista e album
 - Riproduzione in background con notifica e MediaSession
-- Mini player espandibile con seek, shuffle, ripeti tutto, ripeti uno e coda modificabile
+- Player espandibile con copertina adattiva, seek con tempi, shuffle, ripeti tutto, ripeti uno e coda modificabile
 
 ### Scaricare
 - Incolla l'URL di un brano o di una playlist
@@ -31,9 +31,11 @@ Il player espanso è progettato per l'uso con una mano: copertina e informazioni
 - Progresso in tempo reale, annulla e pulisci la coda
 - Salvataggio tramite Storage Access Framework nella cartella `Music/Gramsci-Downloads`, suggerita al primo avvio e modificabile in qualsiasi momento da **Impostazioni**
 
-### Gestire la libreria
+### Mantenere la libreria
 - Scansione della musica già presente sul dispositivo
 - Esclusione automatica degli audio di messaggistica (WhatsApp, Telegram e simili), che non finiscono nell'elenco dei brani
+- Titoli, artisti, album e copertine salvati accanto all'audio, non solo nel database dell'app
+- Dopo una reinstallazione la scansione ripristina i metadati dei brani già scaricati; per i file più vecchi è disponibile **Recupera metadati mancanti**, che interroga YouTube
 - Copertine e liste compatte attivabili separatamente
 
 ### Personalizzare
@@ -43,11 +45,19 @@ Il player espanso è progettato per l'uso con una mano: copertina e informazioni
 
 ---
 
+## I tuoi file restano tuoi
+
+Quando scarichi un brano, Gramsci copia nella cartella scelta l'audio, un piccolo file `.gramsci-<id>.info.json` con titolo, artista, album e durata, e la copertina `.gramsci-<id>.jpg`. Sono file normali, nella tua cartella: se disinstalli l'app, il database e le copertine private spariscono, ma quei dati restano. Al primo avvio dopo la reinstallazione basta riselezionare la cartella e avviare la scansione: la libreria torna a mostrare i titoli veri invece dei nomi file e le copertine originali.
+
+Per i brani scaricati prima che questo meccanismo esistesse, **Impostazioni → Recupera metadati mancanti** ricostruisce i file di supporto partendo dall'ID video presente nel nome del file.
+
+---
+
 ## Come funziona
 
-Il download è affidato a `yt-dlp`, integrato nell'app tramite Chaquopy: non serve installare Python o ffmpeg sul dispositivo. Gramsci scarica l'audio in una cartella privata e lo copia nella cartella scelta dall'utente usando permessi SAF persistenti, quindi registra il brano nel database locale.
+Il download è affidato a `yt-dlp`, integrato nell'app tramite Chaquopy: non serve installare Python o ffmpeg sul dispositivo. Gramsci scarica l'audio in una cartella privata, lo copia nella cartella scelta usando permessi SAF persistenti e registra il brano nel database locale, insieme ai suoi file di metadati.
 
-La libreria usa Room per i metadati e DataStore per le preferenze. La scansione dei file esistenti passa da MediaStore e filtra i percorsi delle app di messaggistica. L'URL del repository degli aggiornamenti è una costante compilata nell'app: l'utente può solo decidere se controllare all'avvio, non cambiare la fonte degli aggiornamenti.
+La libreria usa Room per i metadati e DataStore per le preferenze. La scansione dei file esistenti passa da MediaStore e filtra i percorsi delle app di messaggistica. La riproduzione è gestita da Media3/ExoPlayer tramite MediaSession, così continua a schermo spento. L'URL del repository degli aggiornamenti è una costante compilata nell'app: l'utente può solo decidere se controllare all'avvio, non cambiare la fonte.
 
 ---
 
@@ -96,9 +106,9 @@ export PATH="$JAVA_HOME/bin:$PATH"
 L'APK viene generato in `app/build/outputs/apk/release/app-release.apk`.
 
 ```text
-app/src/main/python     wrapper yt-dlp (probe, download, progresso)
+app/src/main/python     wrapper yt-dlp (probe, download, progresso, info.json)
 app/src/main/java/.../python    bridge Chaquopy
-app/src/main/java/.../data      Room, DataStore, SAF, MediaStore
+app/src/main/java/.../data      Room, DataStore, SAF, MediaStore, metadati persistenti
 app/src/main/java/.../download  coda download e foreground service
 app/src/main/java/.../player    MediaSessionService e ViewModel
 app/src/main/java/.../ui        onboarding, schede, player, impostazioni
@@ -109,7 +119,7 @@ app/src/main/java/.../update    controllo release GitHub
 
 ## Stato
 
-Versione corrente: **0.1.2**. Il progetto è collaudato su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella scelta, libreria con scansione e filtro degli audio di messaggistica, riproduzione Media3, player espanso con comandi ancorati in basso, controllo aggiornamenti e dialog per l'ottimizzazione batteria. Restano da verificare su dispositivo fisico le sessioni lunghe a schermo spento, i provider SAF su SD card e eventuali cambiamenti dei formati audio di YouTube.
+Ultima release pubblicata: **0.1.2**. Il codice sorgente su `main` contiene ulteriori miglioramenti non ancora inclusi in una release: metadati persistenti accanto all'audio e recupero per i file vecchi, player impaginato come YouTube Music e seek fluido. Il progetto è collaudato su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella scelta, libreria con scansione e filtro degli audio di messaggistica, riproduzione Media3, controllo aggiornamenti e dialog per l'ottimizzazione batteria. Restano da verificare su dispositivo fisico le sessioni lunghe a schermo spento, i provider SAF su SD card e eventuali cambiamenti dei formati audio di YouTube.
 
 ---
 

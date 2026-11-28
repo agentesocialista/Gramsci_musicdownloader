@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import com.gramsci.app.python.ProbeItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -43,69 +44,102 @@ class LibraryRepository(context: Context) {
 
     suspend fun exists(id: String): Boolean = dao.get(id) != null
 
-    suspend fun importDeviceMusic(): Int = withContext(Dispatchers.IO) {
-        val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Audio.Media.RELATIVE_PATH
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Audio.Media.DATA
-        }
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION,
-            pathColumn,
-        )
-        val cursor = appContext.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-            null,
-            null,
-        ) ?: return@withContext 0
+    suspend fun importDeviceMusic(metadata: Map<String, TrackMetadata> = emptyMap()): Int =
+        withContext(Dispatchers.IO) {
+            val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Audio.Media.RELATIVE_PATH
+            } else {
+                @Suppress("DEPRECATION")
+                MediaStore.Audio.Media.DATA
+            }
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.DURATION,
+                pathColumn,
+            )
+            val cursor = appContext.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+                null,
+                null,
+            ) ?: return@withContext 0
 
-        var count = 0
-        cursor.use { rows ->
-            val idColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val nameColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-            val artistColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val albumColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val durationColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val pathIndex = rows.getColumnIndex(pathColumn)
+            var count = 0
+            cursor.use { rows ->
+                val idColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val nameColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                val artistColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                val durationColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val pathIndex = rows.getColumnIndex(pathColumn)
 
-            while (rows.moveToNext()) {
-                val mediaId = rows.getLong(idColumn)
-                val trackId = "device:$mediaId"
-                if (dao.get(trackId) != null) continue
-                val path = if (pathIndex >= 0) rows.getString(pathIndex) ?: "" else ""
-                if (isMessengerAudio(path)) continue
+                while (rows.moveToNext()) {
+                    val mediaId = rows.getLong(idColumn)
+                    val trackId = "device:$mediaId"
+                    if (dao.get(trackId) != null) continue
+                    val path = if (pathIndex >= 0) rows.getString(pathIndex) ?: "" else ""
+                    if (isMessengerAudio(path)) continue
 
-                val title = (rows.getString(titleColumn) ?: "").ifBlank {
-                    rows.getString(nameColumn) ?: ""
+                    val fileName = rows.getString(nameColumn) ?: ""
+                    val base = fileName.substringBeforeLast('.')
+                    val meta = metadata[base]
+                    val uri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        mediaId,
+                    )
+                    dao.upsert(
+                        TrackEntity(
+                            id = trackId,
+                            title = meta?.title
+                                ?: (rows.getString(titleColumn) ?: "").ifBlank { fileName },
+                            artist = meta?.artist
+                                ?: (rows.getString(artistColumn) ?: "").ifBlank { "Sconosciuto" },
+                            album = meta?.album ?: rows.getString(albumColumn) ?: "",
+                            duration = meta?.duration?.takeIf { it > 0 }
+                                ?: rows.getLong(durationColumn),
+                            contentUri = uri.toString(),
+                            coverPath = meta?.coverPath,
+                        ),
+                    )
+                    count++
                 }
-                val uri = ContentUris.withAppendedId(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    mediaId,
-                )
+            }
+            count
+        }
+
+    /** Restores title/artist/cover on rows imported before sidecars existed. */
+    suspend fun repairMetadata(metadata: Map<String, TrackMetadata>): Int {
+        if (metadata.isEmpty()) return 0
+        var count = 0
+        dao.observeAll().first()
+            .filter { it.id.startsWith("device:") }
+            .forEach { track ->
+                val base = track.title.substringBeforeLast('.')
+                val meta = metadata[track.title] ?: metadata[base] ?: return@forEach
+                if (track.title == meta.title &&
+                    track.artist.equals(meta.artist, true) &&
+                    track.coverPath != null
+                ) {
+                    return@forEach
+                }
                 dao.upsert(
-                    TrackEntity(
-                        id = trackId,
-                        title = title.ifBlank { "Brano $mediaId" },
-                        artist = (rows.getString(artistColumn) ?: "").ifBlank { "Sconosciuto" },
-                        album = rows.getString(albumColumn) ?: "",
-                        duration = rows.getLong(durationColumn),
-                        contentUri = uri.toString(),
-                        coverPath = null,
+                    track.copy(
+                        title = meta.title.ifBlank { track.title },
+                        artist = meta.artist.ifBlank { track.artist },
+                        album = meta.album.ifBlank { track.album },
+                        duration = if (meta.duration > 0) meta.duration else track.duration,
+                        coverPath = meta.coverPath ?: track.coverPath,
                     ),
                 )
                 count++
             }
-        }
-        count
+        return count
     }
 
     suspend fun toggleFavorite(id: String, current: Boolean) = dao.setFavorite(id, !current)
