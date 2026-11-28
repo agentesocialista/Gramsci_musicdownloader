@@ -45,7 +45,17 @@ Correzioni dal `todo.txt`:
 - il contenuto dell'onboarding e della schermata principale è spostato sotto la barra di stato; il mini player è ancorato in basso sopra la barra di navigazione.
 - scansione della musica esistente tramite MediaStore (icona nella barra superiore della scheda Ascolto).
 
-Aggiornamenti automatici: il codice è preparato (controllo delle release GitHub all'apertura, configurabile e disattivabile dalle impostazioni) ma **non attivato**: nessun repository è stato creato e la funzionalità resta in sospesa finché non viene data conferma. Di default non viene effettuato alcun controllo perché il campo repository è vuoto.
+## Repository e aggiornamenti
+
+Il progetto è pubblicato come open source all'indirizzo:
+
+```
+https://github.com/agentesocialista/Gramsci_musicdownloader
+```
+
+Gli aggiornamenti automatici sono **attivi**: all'apertura l'app interroga `releases/latest` del repository e propone il download/installazione dell'APK quando la versione pubblicata è più recente. La funzione può essere disattivata con l'interruttore "Controlla all'avvio" nelle impostazioni, dove è anche possibile modificare la repository (`owner/repo`).
+
+La prima release è `v0.1.0`, con l'APK allegato: https://github.com/agentesocialista/Gramsci_musicdownloader/releases/tag/v0.1.0
 
 ## Collaudo
 
