@@ -1,0 +1,87 @@
+package com.gramsci.app.data
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.File
+
+class SafManager(private val context: Context) {
+    private val resolver: ContentResolver = context.contentResolver
+
+    fun parse(uriString: String): Uri? =
+        try {
+            if (uriString.isBlank()) null else Uri.parse(uriString)
+        } catch (_: Exception) {
+            null
+        }
+
+    fun persist(uri: Uri): Boolean {
+        val flags = IntentFlags.readWrite
+        resolver.takePersistableUriPermission(uri, flags)
+        return isUsable(uri)
+    }
+
+    fun isUsable(uri: Uri): Boolean = try {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            uri,
+            DocumentsContract.getTreeDocumentId(uri),
+        )
+        resolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { true } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    fun copyIntoFolder(tree: Uri, source: File, displayName: String): Uri? {
+        val mime = when {
+            displayName.endsWith(".m4a", true) -> "audio/mp4"
+            displayName.endsWith(".mp3", true) -> "audio/mpeg"
+            displayName.endsWith(".opus", true) -> "audio/ogg"
+            else -> "audio/*"
+        }
+        // createDocument expects a document URI as parent, not a tree URI.
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree),
+        )
+        val target = findDocument(tree, displayName)
+            ?: DocumentsContract.createDocument(resolver, parent, mime, displayName)
+            ?: return null
+
+        return try {
+            resolver.openOutputStream(target, "wt")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: return null
+            target
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun findDocument(tree: Uri, displayName: String): Uri? {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree),
+        )
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        resolver.query(children, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(1)
+                if (name == displayName) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
+                }
+            }
+        }
+        return null
+    }
+
+    private object IntentFlags {
+        const val readWrite =
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    }
+}

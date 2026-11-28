@@ -1,0 +1,341 @@
+package com.gramsci.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import coil.compose.AsyncImage
+import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.Settings
+import com.gramsci.app.data.TrackEntity
+import com.gramsci.app.player.PlayerViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerSheet(
+    playerViewModel: PlayerViewModel,
+    repository: LibraryRepository,
+    settings: Settings,
+) {
+    val ui by playerViewModel.uiState.collectAsState()
+    val controller by playerViewModel.controller.collectAsState()
+    val all by repository.all.collectAsState(emptyList())
+    val currentTrack = all.firstOrNull { it.id == controller?.currentMediaItem?.mediaId }
+
+    var expanded by remember { mutableStateOf(false) }
+    var position by remember { mutableLongStateOf(0L) }
+
+    androidx.compose.runtime.LaunchedEffect(ui.isPlaying, ui.currentIndex) {
+        while (true) {
+            position = controller?.currentPosition ?: 0L
+            delay(500)
+        }
+    }
+
+    if (!ui.hasTrack) return
+
+    val duration = controller?.duration?.takeIf { it > 0 } ?: 0L
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { expanded = true },
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SheetCover(currentTrack, settings, 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(ui.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        ui.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { playerViewModel.togglePlayPause() }) {
+                    Icon(
+                        if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (ui.isPlaying) "Pausa" else "Riproduci",
+                    )
+                }
+            }
+            if (duration > 0) {
+                LinearProgressIndicator(
+                    progress = { position.toFloat() / duration },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                )
+            }
+        }
+    }
+
+    if (expanded) {
+        ModalBottomSheet(
+            onDismissRequest = { expanded = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            ExpandedPlayer(
+                playerViewModel = playerViewModel,
+                repository = repository,
+                settings = settings,
+                currentTrack = currentTrack,
+                ui = playerViewModel.uiState.value,
+                position = position,
+                duration = duration,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpandedPlayer(
+    playerViewModel: PlayerViewModel,
+    repository: LibraryRepository,
+    settings: Settings,
+    currentTrack: TrackEntity?,
+    ui: com.gramsci.app.player.PlayerUiState,
+    position: Long,
+    duration: Long,
+) {
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(32.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+        )
+        Spacer(Modifier.height(8.dp))
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Brano") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Coda") })
+        }
+
+        if (tab == 0) {
+            Spacer(Modifier.height(24.dp))
+            SheetCover(currentTrack, settings, 240.dp)
+            Spacer(Modifier.height(24.dp))
+            Text(ui.title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                ui.artist,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (ui.album.isNotBlank()) {
+                Text(
+                    ui.album,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Slider(
+                value = position.coerceAtMost(duration).toFloat(),
+                onValueChange = { playerViewModel.seekTo(it.toLong()) },
+                valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                enabled = duration > 0,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { playerViewModel.toggleShuffle() }) {
+                    Icon(
+                        Icons.Default.Shuffle,
+                        contentDescription = "Ordine casuale",
+                        tint = if (ui.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                IconButton(onClick = { playerViewModel.previous() }) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Brano precedente")
+                }
+                FilledTonalButton(
+                    onClick = { playerViewModel.togglePlayPause() },
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    Icon(
+                        if (ui.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (ui.isPlaying) "Pausa" else "Riproduci",
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = { playerViewModel.next() }) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Brano successivo")
+                }
+                IconButton(onClick = { playerViewModel.cycleRepeat() }) {
+                    Icon(
+                        if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        contentDescription = "Ripeti",
+                        tint = if (ui.repeatMode != Player.REPEAT_MODE_OFF) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconButton(
+                    onClick = {
+                        currentTrack?.let { scope.launch { repository.toggleFavorite(it.id, it.favorite) } }
+                    },
+                ) {
+                    Icon(
+                        if (currentTrack?.favorite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Preferito",
+                    )
+                }
+                IconButton(onClick = { tab = 1 }) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Coda")
+                }
+            }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                itemsIndexed(ui.queue) { index, title ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${index + 1}. $title",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (index == ui.currentIndex) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { playerViewModel.skipToQueueItem(index) },
+                        )
+                        IconButton(onClick = { playerViewModel.moveInQueue(index, (index - 1).coerceAtLeast(0)) }) {
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Sposta su")
+                        }
+                        IconButton(
+                            onClick = {
+                                playerViewModel.moveInQueue(index, (index + 1).coerceAtMost(ui.queue.lastIndex))
+                            },
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Sposta giù")
+                        }
+                        IconButton(onClick = { playerViewModel.removeFromQueue(index) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Rimuovi dalla coda")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetCover(track: TrackEntity?, settings: Settings, size: androidx.compose.ui.unit.Dp) {
+    val path = track?.coverPath
+    val show = settings.showCovers && path != null && File(path).exists()
+    val modifier = Modifier.size(size).clip(RoundedCornerShape(if (size > 100.dp) 12.dp else 4.dp))
+    if (show) {
+        AsyncImage(
+            model = File(path!!),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

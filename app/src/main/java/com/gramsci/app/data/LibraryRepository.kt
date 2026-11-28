@@ -1,0 +1,127 @@
+package com.gramsci.app.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.provider.MediaStore
+import com.gramsci.app.python.ProbeItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+class LibraryRepository(context: Context) {
+    private val dao = AppDatabase.get(context).trackDao()
+    private val appContext = context.applicationContext
+
+    val all: Flow<List<TrackEntity>> = dao.observeAll()
+    val favorites: Flow<List<TrackEntity>> = dao.observeFavorites()
+    val mostPlayed: Flow<List<TrackEntity>> = dao.observeMostPlayed()
+
+    fun search(query: String): Flow<List<TrackEntity>> = dao.search(query)
+
+    suspend fun save(item: ProbeItem, contentUri: String, coverPath: String?) {
+        val existing = dao.get(item.id)
+        dao.upsert(
+            TrackEntity(
+                id = item.id,
+                title = item.title.ifBlank { item.id },
+                artist = item.artist.ifBlank { "Sconosciuto" },
+                album = item.album,
+                genre = "",
+                duration = item.duration,
+                contentUri = contentUri,
+                coverPath = coverPath ?: existing?.coverPath,
+                dateAdded = existing?.dateAdded ?: System.currentTimeMillis(),
+                playCount = existing?.playCount ?: 0,
+                favorite = existing?.favorite ?: false,
+            ),
+        )
+    }
+
+    suspend fun exists(id: String): Boolean = dao.get(id) != null
+
+    suspend fun importDeviceMusic(): Int = withContext(Dispatchers.IO) {
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+        )
+        val cursor = appContext.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            null,
+        ) ?: return@withContext 0
+
+        var count = 0
+        cursor.use { rows ->
+            val idColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val nameColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val artistColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val durationColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+
+            while (rows.moveToNext()) {
+                val mediaId = rows.getLong(idColumn)
+                val trackId = "device:$mediaId"
+                if (dao.get(trackId) != null) continue
+
+                val title = (rows.getString(titleColumn) ?: "").ifBlank {
+                    rows.getString(nameColumn) ?: ""
+                }
+                val uri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    mediaId,
+                )
+                dao.upsert(
+                    TrackEntity(
+                        id = trackId,
+                        title = title.ifBlank { "Brano $mediaId" },
+                        artist = (rows.getString(artistColumn) ?: "").ifBlank { "Sconosciuto" },
+                        album = rows.getString(albumColumn) ?: "",
+                        duration = rows.getLong(durationColumn),
+                        contentUri = uri.toString(),
+                        coverPath = null,
+                    ),
+                )
+                count++
+            }
+        }
+        count
+    }
+
+    suspend fun toggleFavorite(id: String, current: Boolean) = dao.setFavorite(id, !current)
+
+    suspend fun incrementPlay(id: String) = dao.incrementPlay(id)
+
+    suspend fun delete(id: String) = dao.delete(id)
+
+    suspend fun fetchCover(id: String, url: String?): String? = withContext(Dispatchers.IO) {
+        if (url.isNullOrBlank()) return@withContext null
+        val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val dir = File(appContext.filesDir, "covers").apply { mkdirs() }
+        val file = File(dir, "$safeId.jpg")
+        if (file.exists() && file.length() > 0) return@withContext file.absolutePath
+        try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.requestMethod = "GET"
+            connection.inputStream.use { input ->
+                val bytes = input.readBytes()
+                if (bytes.isEmpty()) return@withContext null
+                file.writeBytes(bytes)
+            }
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

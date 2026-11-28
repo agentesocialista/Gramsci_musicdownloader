@@ -1,0 +1,6 @@
+TODO:
+ - IMPORTANTE dopo che inserisco il link nell'input, premo scarica e compare il brano con la barra di progresso di download, l'app crasha
+ - Integrare un sistema di aggiornamento automatico (magari collegato con le releases sul repo di github)
+ - Nel passaggio di configurazione dei permessi, mettere delle icone che afferma lo stato di ogni permesso. una volta dato quel permesso l'icona cambia da una x a una spunta
+ - spostare il contenuto della configurazione in basso perchè  è così in alto da collidere con l'orario e le notifiche del dispositivo
+ - Aggiungere la possibilità di scansione di altra musica nel dispositivo gia s caricata

@@ -1,0 +1,435 @@
+package com.gramsci.app.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.Settings
+import com.gramsci.app.data.SettingsStore
+import com.gramsci.app.data.TrackEntity
+import com.gramsci.app.player.PlayerViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class AlbumView(
+    val title: String,
+    val artist: String,
+    val coverPath: String?,
+    val tracks: List<TrackEntity>,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListenScreen(
+    repository: LibraryRepository,
+    playerViewModel: PlayerViewModel,
+    settings: Settings,
+    settingsStore: SettingsStore,
+) {
+    val all by repository.all.collectAsState(emptyList())
+    val favorites by repository.favorites.collectAsState(emptyList())
+    val mostPlayed by repository.mostPlayed.collectAsState(emptyList())
+    var query by remember { mutableStateOf("") }
+    var showSettings by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val scanLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            scope.launch {
+                val count = repository.importDeviceMusic()
+                scanMessage = if (count > 0) {
+                    "$count brani importati dalla libreria del dispositivo"
+                } else {
+                    "Nessun nuovo brano trovato"
+                }
+            }
+        } else {
+            scanMessage = "Permesso di lettura negato"
+        }
+    }
+
+    LaunchedEffect(scanMessage) {
+        if (scanMessage != null) {
+            delay(3000)
+            scanMessage = null
+        }
+    }
+
+    val albums = remember(all) {
+        all.filter { it.album.isNotBlank() }
+            .groupBy { it.album to it.artist }
+            .map { (key, tracks) -> AlbumView(key.first, key.second, tracks.first().coverPath, tracks) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            TopAppBar(
+                title = { Text("Ascolto") },
+                actions = {
+                    IconButton(onClick = { scanLauncher.launch(audioPermission) }) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Scansiona musica")
+                    }
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Impostazioni")
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text("Cerca nella libreria") },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            )
+        }
+
+        if (query.isNotBlank()) {
+            val filtered = all.filter { track ->
+                track.title.contains(query, true) ||
+                    track.artist.contains(query, true) ||
+                    track.album.contains(query, true)
+            }
+            items(filtered, key = { it.id }) { track ->
+                TrackRow(track, repository, playerViewModel, all, settings)
+            }
+        } else if (all.isEmpty()) {
+            item {
+                Text(
+                    "Nessun brano nella libreria. Usa la scheda Download per aggiungerne alcuni.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
+            item {
+                TrackSection("Continua ad ascoltare", mostPlayed.take(8), all, repository, playerViewModel, settings)
+                TrackSection("Più ascoltati", mostPlayed.take(12), all, repository, playerViewModel, settings)
+                TrackSection("Novità", all.take(12), all, repository, playerViewModel, settings)
+                TrackSection(
+                    "Per te",
+                    recommendations(all, mostPlayed),
+                    all,
+                    repository,
+                    playerViewModel,
+                    settings,
+                )
+                AlbumSection(albums, playerViewModel, settings)
+                TrackSection("Brani", all.take(40), all, repository, playerViewModel, settings)
+                TrackSection("Preferiti", favorites, all, repository, playerViewModel, settings)
+                Spacer(Modifier.height(88.dp))
+            }
+        }
+    }
+        scanMessage?.let { message ->
+            Snackbar(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            ) { Text(message) }
+        }
+    }
+
+    if (showSettings) {
+        ModalBottomSheet(
+            onDismissRequest = { showSettings = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Impostazioni", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to "Sistema", "light" to "Chiaro", "dark" to "Scuro").forEach { (value, label) ->
+                        FilterChip(
+                            selected = settings.themeMode == value,
+                            onClick = { scope.launch { settingsStore.setThemeMode(value) } },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                SettingSwitch("Colori di sistema", settings.dynamicColor) {
+                    scope.launch { settingsStore.setDynamicColor(it) }
+                }
+                SettingSwitch("Liste compatte", settings.compactList) {
+                    scope.launch { settingsStore.setCompactList(it) }
+                }
+                SettingSwitch("Mostra copertine", settings.showCovers) {
+                    scope.launch { settingsStore.setShowCovers(it) }
+                }
+                UpdateSection(settings, settingsStore, scope)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun TrackSection(
+    title: String,
+    tracks: List<TrackEntity>,
+    all: List<TrackEntity>,
+    repository: LibraryRepository,
+    playerViewModel: PlayerViewModel,
+    settings: Settings,
+) {
+    if (tracks.isEmpty()) return
+    Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = { playerViewModel.playAll(tracks) }) { Text("Riproduci") }
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(tracks, key = { it.id }) { track ->
+                TrackCard(track, repository, playerViewModel, all, settings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumSection(
+    albums: List<AlbumView>,
+    playerViewModel: PlayerViewModel,
+    settings: Settings,
+) {
+    if (albums.isEmpty()) return
+    Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Text(
+            "Album",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(albums, key = { it.title + it.artist }) { album ->
+                Column(
+                    modifier = Modifier
+                        .width(140.dp)
+                        .clickable { playerViewModel.playAll(album.tracks) },
+                ) {
+                    Cover(album.coverPath, settings)
+                    Text(
+                        album.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Text(
+                        album.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackCard(
+    track: TrackEntity,
+    repository: LibraryRepository,
+    playerViewModel: PlayerViewModel,
+    all: List<TrackEntity>,
+    settings: Settings,
+) {
+    Column(
+        modifier = Modifier
+            .width(140.dp)
+            .clickable { playerViewModel.playTrack(track, all) },
+    ) {
+        Cover(track.coverPath, settings)
+        Text(
+            track.title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            track.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Cover(path: String?, settings: Settings) {
+    val showCover = settings.showCovers && path != null && File(path).exists()
+    BoxWithIcon(
+        showCover = showCover,
+        path = path,
+    )
+}
+
+@Composable
+private fun BoxWithIcon(showCover: Boolean, path: String?) {
+    val boxModifier = Modifier
+        .size(140.dp)
+        .clip(RoundedCornerShape(8.dp))
+    if (showCover) {
+        AsyncImage(
+            model = File(path!!),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = boxModifier,
+        )
+    } else {
+        androidx.compose.foundation.layout.Box(
+            modifier = boxModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(
+    track: TrackEntity,
+    repository: LibraryRepository,
+    playerViewModel: PlayerViewModel,
+    all: List<TrackEntity>,
+    settings: Settings,
+) {
+    val scope = rememberCoroutineScope()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { playerViewModel.playTrack(track, all) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SmallCover(track.coverPath, settings)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(track.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                track.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { scope.launch { repository.toggleFavorite(track.id, track.favorite) } }) {
+            Icon(
+                if (track.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = if (track.favorite) "Rimuovi dai preferiti" else "Aggiungi ai preferiti",
+                tint = if (track.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmallCover(path: String?, settings: Settings) {
+    val showCover = settings.showCovers && path != null && File(path).exists()
+    val modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp))
+    if (showCover) {
+        AsyncImage(model = File(path!!), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+    } else {
+        androidx.compose.foundation.layout.Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null)
+        }
+    }
+}
+
+private fun recommendations(all: List<TrackEntity>, mostPlayed: List<TrackEntity>): List<TrackEntity> {
+    val seeds = mostPlayed.take(5)
+    val artists = seeds.map { it.artist }.toSet()
+    val albums = seeds.map { it.album }.filter { it.isNotBlank() }.toSet()
+    return all.filter { it !in seeds && (it.artist in artists || it.album in albums) }.take(16)
+}
