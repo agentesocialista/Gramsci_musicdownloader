@@ -70,7 +70,7 @@ Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbl
 
 ## Aggiornamenti
 
-All'apertura Gramsci controlla la release più recente del repository e, se è più nuova della versione installata, propone il download e l'installazione dell'APK. Il controllo può essere disattivata da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è anche possibile cambiare il repository (`owner/repo`).
+All'apertura Gramsci controlla la release più recente del repository e, se è più nuova della versione installata, propone il download e l'installazione dell'APK. Il controllo può essere disattivato da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è anche possibile cambiare il repository (`owner/repo`).
 
 ---
 
@@ -115,6 +115,6 @@ app/src/main/java/.../update    controllo release GitHub
 
 ## Stato
 
-Versione corrente: **0.1.0**. Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti, controllo aggiornamenti e dialog "Ignora ottimizzazione batteria" (con fallback alla lista completa per le ROM che non supportano il dialog diretto).
+Versione corrente: **0.1.1** ( corregge il pulsante "Ignora ottimizzazione batteria" ). Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti, controllo aggiornamenti e dialog "Ignora ottimizzazione batteria" (con fallback alla lista completa per le ROM che non supportano il dialog diretto).
 
 Da verificare su dispositivo fisico: riproduzione a schermo spento per sessioni lunghe, provider SAF su SD card, eventuali variazioni dei formati audio di YouTube.
