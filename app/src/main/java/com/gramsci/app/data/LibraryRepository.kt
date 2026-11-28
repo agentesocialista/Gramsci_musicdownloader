@@ -2,6 +2,7 @@ package com.gramsci.app.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 import com.gramsci.app.python.ProbeItem
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,12 @@ class LibraryRepository(context: Context) {
     suspend fun exists(id: String): Boolean = dao.get(id) != null
 
     suspend fun importDeviceMusic(): Int = withContext(Dispatchers.IO) {
+        val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.RELATIVE_PATH
+        } else {
+            @Suppress("DEPRECATION")
+            MediaStore.Audio.Media.DATA
+        }
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -50,6 +57,7 @@ class LibraryRepository(context: Context) {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            pathColumn,
         )
         val cursor = appContext.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -67,11 +75,14 @@ class LibraryRepository(context: Context) {
             val artistColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationColumn = rows.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val pathIndex = rows.getColumnIndex(pathColumn)
 
             while (rows.moveToNext()) {
                 val mediaId = rows.getLong(idColumn)
                 val trackId = "device:$mediaId"
                 if (dao.get(trackId) != null) continue
+                val path = if (pathIndex >= 0) rows.getString(pathIndex) ?: "" else ""
+                if (isMessengerAudio(path)) continue
 
                 val title = (rows.getString(titleColumn) ?: "").ifBlank {
                     rows.getString(nameColumn) ?: ""
@@ -122,6 +133,18 @@ class LibraryRepository(context: Context) {
             file.absolutePath
         } catch (_: Exception) {
             null
+        }
+    }
+
+    companion object {
+        private val messengerFolders = listOf(
+            "whatsapp", "telegram", "signal", "messenger",
+            "wechat", "viber", "skype", "discord",
+        )
+
+        internal fun isMessengerAudio(path: String): Boolean {
+            val lower = path.lowercase()
+            return messengerFolders.any { lower.contains(it) }
         }
     }
 }

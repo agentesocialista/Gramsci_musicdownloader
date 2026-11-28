@@ -20,10 +20,11 @@ data class UpdateInfo(
 )
 
 object UpdateManager {
-    suspend fun check(repo: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        if (repo.isBlank()) return@withContext null
+    const val REPO = "agentesocialista/Gramsci_musicdownloader"
+
+    suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
-            val connection = URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection
+            val connection = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000

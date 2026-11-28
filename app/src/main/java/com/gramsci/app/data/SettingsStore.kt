@@ -19,7 +19,6 @@ data class Settings(
     val dynamicColor: Boolean = false,
     val compactList: Boolean = false,
     val showCovers: Boolean = true,
-    val updateRepo: String = "agentesocialista/Gramsci_musicdownloader",
     val autoUpdate: Boolean = true,
 )
 
@@ -30,7 +29,6 @@ class SettingsStore(private val context: Context) {
     private val dynamicColor = booleanPreferencesKey("dynamic_color")
     private val compactList = booleanPreferencesKey("compact_list")
     private val showCovers = booleanPreferencesKey("show_covers")
-    private val updateRepo = stringPreferencesKey("update_repo")
     private val autoUpdate = booleanPreferencesKey("auto_update")
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -41,7 +39,6 @@ class SettingsStore(private val context: Context) {
             dynamicColor = prefs[dynamicColor] ?: false,
             compactList = prefs[compactList] ?: false,
             showCovers = prefs[showCovers] ?: true,
-            updateRepo = prefs[updateRepo] ?: "agentesocialista/Gramsci_musicdownloader",
             autoUpdate = prefs[autoUpdate] ?: true,
         )
     }
@@ -57,8 +54,6 @@ class SettingsStore(private val context: Context) {
     suspend fun setCompactList(enabled: Boolean) = context.dataStore.edit { it[compactList] = enabled }
 
     suspend fun setShowCovers(enabled: Boolean) = context.dataStore.edit { it[showCovers] = enabled }
-
-    suspend fun setUpdateRepo(repo: String) = context.dataStore.edit { it[updateRepo] = repo }
 
     suspend fun setAutoUpdate(enabled: Boolean) = context.dataStore.edit { it[autoUpdate] = enabled }
 }

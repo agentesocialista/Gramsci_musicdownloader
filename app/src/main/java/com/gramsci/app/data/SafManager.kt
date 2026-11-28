@@ -22,6 +22,15 @@ class SafManager(private val context: Context) {
         return isUsable(uri)
     }
 
+    /** Document URI offered to the system picker: Music/Gramsci-Downloads on primary storage. */
+    fun suggestedFolderUri(): Uri = DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:Music/Gramsci-Downloads",
+    )
+
+    fun displayName(uriString: String): String =
+        Uri.parse(uriString).lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: "Cartella"
+
     fun isUsable(uri: Uri): Boolean = try {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(
             uri,

@@ -90,9 +90,9 @@ private fun MainShell(
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
 
-    LaunchedEffect(settings.autoUpdate, settings.updateRepo) {
-        if (settings.autoUpdate && settings.updateRepo.isNotBlank()) {
-            updateInfo = UpdateManager.check(settings.updateRepo)
+    LaunchedEffect(settings.autoUpdate) {
+        if (settings.autoUpdate) {
+            updateInfo = UpdateManager.check()
         }
     }
 

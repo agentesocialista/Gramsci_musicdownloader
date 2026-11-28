@@ -52,10 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.gramsci.app.data.LibraryRepository
+import com.gramsci.app.data.SafManager
 import com.gramsci.app.data.Settings
 import com.gramsci.app.data.SettingsStore
 import com.gramsci.app.data.TrackEntity
@@ -85,7 +87,22 @@ fun ListenScreen(
     var query by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
+    var folderMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val saf = remember { SafManager(context) }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                if (saf.persist(uri)) {
+                    settingsStore.setFolder(uri.toString())
+                    folderMessage = "Cartella aggiornata: ${saf.displayName(uri.toString())}"
+                } else {
+                    folderMessage = "Impossibile usare la cartella selezionata"
+                }
+            }
+        }
+    }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -214,6 +231,26 @@ fun ListenScreen(
                 }
                 SettingSwitch("Mostra copertine", settings.showCovers) {
                     scope.launch { settingsStore.setShowCovers(it) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Cartella di download", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (settings.folderUri.isNotBlank()) saf.displayName(settings.folderUri) else "Non configurata",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { folderLauncher.launch(saf.suggestedFolderUri()) }) {
+                        Text("Cambia")
+                    }
+                }
+                folderMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 UpdateSection(settings, settingsStore, scope)
             }

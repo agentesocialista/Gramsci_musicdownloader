@@ -8,7 +8,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +35,6 @@ fun UpdateSection(
     scope: CoroutineScope,
 ) {
     val context = LocalContext.current
-    var repo by remember(settings.updateRepo) { mutableStateOf(settings.updateRepo) }
     var status by remember { mutableStateOf("") }
     var info by remember { mutableStateOf<UpdateInfo?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -44,16 +42,6 @@ fun UpdateSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Aggiornamenti", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            value = repo,
-            onValueChange = { value ->
-                repo = value
-                scope.launch { settingsStore.setUpdateRepo(value.trim()) }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Repository GitHub (owner/repo)") },
-            singleLine = true,
-        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,7 +58,7 @@ fun UpdateSection(
                 scope.launch {
                     busy = true
                     status = "Ricerca in corso"
-                    info = UpdateManager.check(repo)
+                    info = UpdateManager.check()
                     status = if (info != null) {
                         "Aggiornamento ${info!!.version} disponibile"
                     } else {
@@ -79,7 +67,7 @@ fun UpdateSection(
                     busy = false
                 }
             },
-            enabled = repo.isNotBlank() && !busy,
+            enabled = !busy,
         ) { Text("Controlla aggiornamenti") }
 
         if (status.isNotBlank()) {

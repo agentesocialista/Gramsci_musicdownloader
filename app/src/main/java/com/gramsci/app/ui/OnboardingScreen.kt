@@ -121,10 +121,14 @@ private fun FolderStep(
             "Scegli la cartella in cui verranno salvati i brani scaricati.",
             style = MaterialTheme.typography.bodyLarge,
         )
-        Button(onClick = { launcher.launch(null) }) { Text("Seleziona cartella") }
+        Button(onClick = { launcher.launch(saf.suggestedFolderUri()) }) { Text("Seleziona cartella") }
+        Text(
+            "Percorso suggerito: Music/Gramsci-Downloads",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (settings.folderUri.isNotBlank()) {
-            val name = Uri.parse(settings.folderUri).lastPathSegment?.substringAfterLast(':') ?: "Cartella"
-            Text("Selezionata: $name", style = MaterialTheme.typography.bodyMedium)
+            Text("Selezionata: ${saf.displayName(settings.folderUri)}", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

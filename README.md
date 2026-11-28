@@ -1,58 +1,53 @@
 # Gramsci
 
-**La tua musica, ovunque. Anche senza rete.**
+**La musica che scegli, sul tuo dispositivo. Anche senza connessione.**
 
-Gramsci è un'app Android open source che scarica brani e playlist da YouTube con `yt-dlp` e li riproduce offline. Nessun account, nessun servizio cloud: i file finiscono nella cartella che scegli tu, sul tuo dispositivo.
+Gramsci è un'app Android open source che scarica brani e playlist da YouTube con `yt-dlp` e li riproduce offline. Non chiede account, non usa servizi cloud e non indicizza i tuoi ascolti: i file finiscono nella cartella che decidi tu e restano sotto il tuo controllo.
 
-[Repository](https://github.com/agentesocialista/Gramsci_musicdownloader) · [Release e APK](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) · [Segnala un problema](https://github.com/agentesocialista/Gramsci_musicdownloader/issues)
-
----
-
-## L'app in immagini
-
-| La libreria | I download |
-|:---:|:---:|
-| ![Schermata Ascolto](docs/screenshots/01-ascolto.png) | ![Schermata Download](docs/screenshots/02-download.png) |
-
-| Il player | Le impostazioni |
-|:---:|:---:|
-| ![Player espanso](docs/screenshots/03-player.png) | ![Impostazioni](docs/screenshots/04-impostazioni.png) |
-
-<details>
-<summary>Primo avvio</summary>
-
-| Scelta della cartella | Permessi |
-|:---:|:---:|
-| ![Onboarding cartella](docs/screenshots/00-onboarding-cartella.png) | ![Onboarding permessi](docs/screenshots/00b-onboarding-permessi.png) |
-
-</details>
+[Repository](https://github.com/agentesocialista/Gramsci_musicdownloader) · [APK e release](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) · [Segnalazioni](https://github.com/agentesocialista/Gramsci_musicdownloader/issues)
 
 ---
 
-## Cosa fa
+## Un'app pensata per l'ascolto
 
-**Ascolta**
-- Libreria con brani, album, EP, preferiti, "Più ascoltati" e suggerimenti calcolati localmente
-- Ricerca istantanea per titolo, artista e album
-- Scansione della musica già presente sul dispositivo
-- Copertine e liste compatte, configurabili
+Gramsci nasce con una precisa idea di interfaccia: Material 3, un solo accento rosso in tema chiaro e scuro, icone invece di emoji, nessun gradiente e nessun colore decorativo. Ogni schermata ha un solo compito, così la musica resta al centro.
 
-**Scarica**
-- Incolla un link di un brano o di una playlist
+Il player espanso è progettato per l'uso con una mano: copertina e informazioni del brano si adattano all'altezza dello schermo, mentre comandi, seek, preferito e coda sono ancorati in basso, a portata di pollice. La coda si riordina e si modifica senza uscire dalla riproduzione.
+
+---
+
+## Cosa puoi fare
+
+### Ascoltare
+- Libreria con brani, album, EP, preferiti e brani più ascoltati
+- Suggerimenti calcolati localmente, senza inviare dati a nessuno
+- Ricerca immediata per titolo, artista e album
+- Riproduzione in background con notifica e MediaSession
+- Mini player espandibile con seek, shuffle, ripeti tutto, ripeti uno e coda modificabile
+
+### Scaricare
+- Incolla l'URL di un brano o di una playlist
 - Per le playlist scegli quali brani scaricare prima di avviare la coda
 - Progresso in tempo reale, annulla e pulisci la coda
-- Salvataggio nella cartella scelta tramite Storage Access Framework
+- Salvataggio tramite Storage Access Framework nella cartella `Music/Gramsci-Downloads`, suggerita al primo avvio e modificabile in qualsiasi momento da **Impostazioni**
 
-**Riproduci**
-- Mini player espandibile in stile Spotify / YouTube Music
-- Copertina, seek, coda, brano successivo/precedente
-- Shuffle, ripeti tutto e ripeti uno, preferiti
-- Riproduzione in background con notifica e MediaSession
+### Gestire la libreria
+- Scansione della musica già presente sul dispositivo
+- Esclusione automatica degli audio di messaggistica (WhatsApp, Telegram e simili), che non finiscono nell'elenco dei brani
+- Copertine e liste compatte attivabili separatamente
 
-**Personalizza**
+### Personalizzare
 - Tema chiaro, scuro o di sistema
 - Colori dell'app in rosso oppure Material You dinamici
-- Aggiornamenti automatici dalle release GitHub, attivabili e disattivabili
+- Controllo degli aggiornamenti all'avvio, attivabile e disattivabile
+
+---
+
+## Come funziona
+
+Il download è affidato a `yt-dlp`, integrato nell'app tramite Chaquopy: non serve installare Python o ffmpeg sul dispositivo. Gramsci scarica l'audio in una cartella privata e lo copia nella cartella scelta dall'utente usando permessi SAF persistenti, quindi registra il brano nel database locale.
+
+La libreria usa Room per i metadati e DataStore per le preferenze. La scansione dei file esistenti passa da MediaStore e filtra i percorsi delle app di messaggistica. L'URL del repository degli aggiornamenti è una costante compilata nell'app: l'utente può solo decidere se controllare all'avvio, non cambiare la fonte degli aggiornamenti.
 
 ---
 
@@ -62,15 +57,15 @@ Scarica l'APK della [ultima release](https://github.com/agentesocialista/Gramsci
 
 - Package: `com.gramsci.app`
 - Android 8.0 (API 26) o successivo
-- APK firmato, adatto al sideload
+- APK firmato, pensato per il sideload
 
-Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale).
+Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria, con suggerimento `Music/Gramsci-Downloads`), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale). La cartella può essere cambiata in seguito dalle impostazioni.
 
 ---
 
 ## Aggiornamenti
 
-All'apertura Gramsci controlla la release più recente del repository e, se è più nuova della versione installata, propone il download e l'installazione dell'APK. Il controllo può essere disattivato da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è anche possibile cambiare il repository (`owner/repo`).
+All'apertura Gramsci interroga la release più recente del repository e, se la versione pubblicata è più nuova di quella installata, propone il download e l'installazione dell'APK. Il repository di riferimento è `agentesocialista/Gramsci_musicdownloader` e non è modificabile dall'interfaccia. Il controllo automatico si può disattivare da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è disponibile anche un pulsante per la verifica manuale.
 
 ---
 
@@ -83,13 +78,14 @@ All'apertura Gramsci controlla la release più recente del repository e, se è p
 | Audio | Media3 / ExoPlayer |
 | Dati | Room, DataStore |
 | Download | Chaquopy + `yt-dlp` |
-| File | Storage Access Framework |
+| File | Storage Access Framework, MediaStore |
+| Aggiornamenti | GitHub Releases API |
 
 ---
 
 ## Sviluppo
 
-Il progetto usa Gradle con JDK 17 e Android SDK 35. Se non sono presenti a livello di sistema:
+Il progetto usa Gradle con JDK 17 e Android SDK 35. Se non sono già presenti sul sistema:
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -99,9 +95,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 L'APK viene generato in `app/build/outputs/apk/release/app-release.apk`.
 
-Struttura del sorgente:
-
-```
+```text
 app/src/main/python     wrapper yt-dlp (probe, download, progresso)
 app/src/main/java/.../python    bridge Chaquopy
 app/src/main/java/.../data      Room, DataStore, SAF, MediaStore
@@ -115,6 +109,10 @@ app/src/main/java/.../update    controllo release GitHub
 
 ## Stato
 
-Versione corrente: **0.1.1** ( corregge il pulsante "Ignora ottimizzazione batteria" ). Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti, controllo aggiornamenti e dialog "Ignora ottimizzazione batteria" (con fallback alla lista completa per le ROM che non supportano il dialog diretto).
+Versione corrente: **0.1.2**. Il progetto è collaudato su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella scelta, libreria con scansione e filtro degli audio di messaggistica, riproduzione Media3, player espanso con comandi ancorati in basso, controllo aggiornamenti e dialog per l'ottimizzazione batteria. Restano da verificare su dispositivo fisico le sessioni lunghe a schermo spento, i provider SAF su SD card e eventuali cambiamenti dei formati audio di YouTube.
 
-Da verificare su dispositivo fisico: riproduzione a schermo spento per sessioni lunghe, provider SAF su SD card, eventuali variazioni dei formati audio di YouTube.
+---
+
+## Informazioni sul progetto
+
+Gramsci è stata sviluppata con l'assistenza di intelligenza artificiale, che ha supportato la progettazione, l'implementazione e la verifica delle funzionalità. Il codice sorgente è pubblico e distribuito con licenza MIT.
