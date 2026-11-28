@@ -19,9 +19,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
+enum class QueueOrigin { AUTOMATIC, USER, PLAY_NEXT }
+
 data class QueueItem(
+    val index: Int,
+    val key: String,
     val title: String,
+    val artist: String,
     val coverPath: String?,
+    val origin: QueueOrigin,
 )
 
 data class PlayerUiState(
@@ -47,6 +53,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    private val userQueueIds = mutableSetOf<String>()
+    private val playNextIds = mutableSetOf<String>()
     private var listener: Player.Listener? = null
 
     init {
@@ -58,7 +66,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 listener = object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) = refresh()
                     override fun onIsPlayingChanged(isPlaying: Boolean) = refresh()
-                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        mediaItem?.let { item ->
+                            val key = keyOf(item)
+                            userQueueIds -= key
+                            playNextIds -= key
+                        }
+                        refresh()
+                    }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refresh()
                     override fun onRepeatModeChanged(repeatMode: Int) = refresh()
                 }
@@ -69,17 +84,37 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Chiave univoca nella coda: due voci dello stesso video ma con titoli diversi restano distinte. */
+    private fun keyOf(item: MediaItem) =
+        item.mediaId + "|" + item.mediaMetadata.title?.toString().orEmpty()
+
     private fun refresh() {
         val controller = _controller.value ?: return
         val item = controller.currentMediaItem
         val queue = (0 until controller.mediaItemCount).mapNotNull { index ->
-            val item = controller.getMediaItemAt(index)
-            val title = item.mediaMetadata.title?.toString() ?: return@mapNotNull null
-            val cover = item.mediaMetadata.artworkUri?.path?.takeIf { path ->
+            val mediaItem = controller.getMediaItemAt(index)
+            val title = mediaItem.mediaMetadata.title?.toString() ?: return@mapNotNull null
+            val key = keyOf(mediaItem)
+            val cover = mediaItem.mediaMetadata.artworkUri?.path?.takeIf { path ->
                 path.isNotBlank() && File(path).exists()
             }
-            QueueItem(title, cover)
+            val origin = when (key) {
+                in playNextIds -> QueueOrigin.PLAY_NEXT
+                in userQueueIds -> QueueOrigin.USER
+                else -> QueueOrigin.AUTOMATIC
+            }
+            QueueItem(
+                index = index,
+                key = key,
+                title = title,
+                artist = mediaItem.mediaMetadata.artist?.toString().orEmpty(),
+                coverPath = cover,
+                origin = origin,
+            )
         }
+        val presentKeys = queue.map { it.key }.toSet()
+        userQueueIds.retainAll(presentKeys)
+        playNextIds.retainAll(presentKeys)
         _uiState.value = PlayerUiState(
             hasTrack = item != null,
             isPlaying = controller.isPlaying,
@@ -96,6 +131,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playTrack(track: TrackEntity, tracks: List<TrackEntity>) {
         val controller = _controller.value ?: return
+        clearMarkers()
         val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         controller.setMediaItems(tracks.map(::toMediaItem), startIndex, 0L)
         controller.prepare()
@@ -106,10 +142,59 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun playAll(tracks: List<TrackEntity>, shuffle: Boolean = false) {
         val controller = _controller.value ?: return
         if (tracks.isEmpty()) return
+        clearMarkers()
         controller.setMediaItems(tracks.map(::toMediaItem), 0, 0L)
         controller.shuffleModeEnabled = shuffle
         controller.prepare()
         controller.play()
+    }
+
+    /** Aggiunge brani in fondo alla coda, come "Aggiungi alla coda" di YouTube Music. */
+    fun addToQueue(tracks: List<TrackEntity>) {
+        val controller = _controller.value ?: return
+        if (tracks.isEmpty()) return
+        if (controller.mediaItemCount == 0) {
+            playAll(tracks)
+            return
+        }
+        val items = tracks.map(::toMediaItem)
+        controller.addMediaItems(items)
+        items.forEach { userQueueIds.add(keyOf(it)) }
+        refresh()
+    }
+
+    /** Inserisce brani subito dopo quello in riproduzione. */
+    fun playNext(tracks: List<TrackEntity>) {
+        val controller = _controller.value ?: return
+        if (tracks.isEmpty()) return
+        if (controller.mediaItemCount == 0) {
+            playAll(tracks)
+            return
+        }
+        val at = (controller.currentMediaItemIndex + 1).coerceAtMost(controller.mediaItemCount)
+        tracks.map(::toMediaItem).asReversed().forEach { item ->
+            controller.addMediaItem(at, item)
+            val key = keyOf(item)
+            playNextIds.add(key)
+            userQueueIds.add(key)
+        }
+        refresh()
+    }
+
+    fun clearUserQueue() {
+        val controller = _controller.value ?: return
+        val indices = (0 until controller.mediaItemCount).filter { index ->
+            val key = keyOf(controller.getMediaItemAt(index))
+            key in userQueueIds || key in playNextIds
+        }
+        indices.sortedDescending().forEach { controller.removeMediaItem(it) }
+        clearMarkers()
+        refresh()
+    }
+
+    private fun clearMarkers() {
+        userQueueIds.clear()
+        playNextIds.clear()
     }
 
     fun togglePlayPause() {
@@ -139,9 +224,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun skipToQueueItem(index: Int) = _controller.value?.seekTo(index, 0L)
+    fun skipToQueueItem(index: Int) {
+        val controller = _controller.value ?: return
+        val key = keyOf(controller.getMediaItemAt(index))
+        userQueueIds -= key
+        playNextIds -= key
+        controller.seekTo(index, 0L)
+    }
 
-    fun removeFromQueue(index: Int) = _controller.value?.removeMediaItem(index)
+    fun removeFromQueue(index: Int) {
+        val controller = _controller.value ?: return
+        val key = keyOf(controller.getMediaItemAt(index))
+        userQueueIds -= key
+        playNextIds -= key
+        controller.removeMediaItem(index)
+    }
 
     fun moveInQueue(from: Int, to: Int) = _controller.value?.moveMediaItem(from, to)
 

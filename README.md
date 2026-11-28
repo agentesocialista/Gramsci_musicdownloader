@@ -2,84 +2,61 @@
 
 **La musica che scegli, sul tuo dispositivo. Anche senza connessione.**
 
-Gramsci è un'app Android open source che scarica brani e playlist da YouTube con `yt-dlp` e li riproduce offline. Non chiede account, non usa servizi cloud e non indicizza i tuoi ascolti: i file finiscono nella cartella che decidi tu e restano sotto il tuo controllo.
+Gramsci è un'app Android open source che scarica brani e playlist da YouTube con `yt-dlp` e li riproduce offline. Non chiede account, non usa servizi cloud e non indicizza i tuoi ascolti: la musica finisce nella cartella che decidi tu e resta sotto il tuo controllo.
 
 [Repository](https://github.com/agentesocialista/Gramsci_musicdownloader) · [APK e release](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) · [Segnalazioni](https://github.com/agentesocialista/Gramsci_musicdownloader/issues)
 
 ---
 
-## Un'app pensata per l'ascolto
+## Un'app per ascoltare, non per raccogliere dati
 
-Gramsci ha un'unica idea di interfaccia: Material 3, un solo accento rosso in tema chiaro e scuro, icone invece di emoji, nessun gradiente e nessun colore decorativo. Ogni schermata ha un compito preciso, così la musica resta al centro.
+Gramsci nasce con due idee semplici: quello che scarichi deve essere un file normale, accessibile anche senza l'app; quello che ascolti deve restare a portata di pollice.
 
-Il player è impaginato come quello di YouTube Music, senza la sezione testi: copertina grande, titolo e artista subito sotto, barra di avanzamento con i tempi, controlli di riproduzione in basso, a portata di pollice. Shuffle, brano precedente, play/pausa, brano successivo e ripeti sono sempre nella stessa posizione; preferito e coda sono raggiungibili senza cambiare schermata. Durante il trascinamento della barra la posizione non viene riscritta a ogni movimento: il salto viene applicato al rilascio, quindi lo scorrimento resta fluido.
+L'interfaccia usa Material 3 con un solo accento rosso, in tema chiaro e scuro. L'icona è una nota musicale bianca su sfondo rosso. Al posto delle emoji ci sono icone, niente gradienti e nessun colore decorativo: ogni elemento visivo ha una funzione. Le animazioni sono quelle del sistema, fluide e senza effetto.
+
+Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria, con il suggerimento `Music/Gramsci-Downloads`), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale). La cartella si può cambiare in qualsiasi momento dalle impostazioni.
 
 ---
 
-## Cosa puoi fare
+## Ascoltare
 
-### Ascoltare
-- Libreria con brani, album, preferiti e brani più ascoltati
-- Suggerimenti calcolati localmente, senza inviare dati a nessuno
-- Ricerca immediata per titolo, artista e album
-- Riproduzione in background con notifica e MediaSession
-- Player espandibile con copertina adattiva, seek con tempi, shuffle, ripeti tutto, ripeti uno e coda modificabile
+La scheda **Ascolto** raccoglie la libreria: brani, album, preferiti, brani più ascoltati e suggerimenti calcolati sul dispositivo. La ricerca filtra per titolo, artista e album. La riproduzione continua in background con notifica e MediaSession.
 
-### Scaricare
-- Incolla l'URL di un brano o di una playlist
-- Per le playlist scegli quali brani scaricare prima di avviare la coda
-- Progresso in tempo reale, annulla e pulisci la coda
-- Salvataggio tramite Storage Access Framework nella cartella `Music/Gramsci-Downloads`, suggerita al primo avvio e modificabile in qualsiasi momento da **Impostazioni**
+Il player si apre toccando il mini player in basso ed è impaginato come quello di YouTube Music, senza la sezione testi: copertina grande, titolo, artista e album, barra di avanzamento con tempo trascorso e rimanente, shuffle, precedente, play/pausa, successivo e ripeti in basso. Preferito e coda sono subito sotto. Durante il trascinamento della barra la posizione non viene riscritta a ogni movimento: il salto si applica al rilascio, così lo scorrimento resta fluido. Quando un brano non ha copertina, al suo posto compare una freccia di riproduzione dentro un riquadro discreto.
 
-### Mantenere la libreria
-- Scansione della musica già presente sul dispositivo
-- Esclusione automatica degli audio di messaggistica (WhatsApp, Telegram e simili), che non finiscono nell'elenco dei brani
-- Titoli, artisti, album e copertine salvati accanto all'audio, non solo nel database dell'app
-- Dopo una reinstallazione la scansione ripristina i metadati dei brani già scaricati; per i file più vecchi è disponibile **Recupera metadati mancanti**, che interroga YouTube
-- Copertine e liste compatte attivabili separatamente
+### La coda
 
-### Personalizzare
-- Tema chiaro, scuro o di sistema
-- Colori dell'app in rosso oppure Material You dinamici
-- Controllo degli aggiornamenti all'avvio, attivabile e disattivabile
+La coda si comporta come su YouTube Music. Dal menu di ogni brano puoi scegliere **Riproduci ora**, **Riproduci dopo** per inserirlo subito dopo quello in riproduzione, oppure **Aggiungi alla coda** per metterlo in fondo. Dalla scheda **Coda** del player il pulsante **Aggiungi brani** apre la libreria con la ricerca e permette di aggiungere più brani in una volta, uno alla volta, senza chiudere la finestra.
+
+I brani che scegli tu non si mescolano con quelli che l'app mette in coda da sola: nella coda compaiono sotto **Aggiunti da te**, con l'etichetta *Riproduci dopo* o *Aggiunto da te*, mentre il resto della sequenza sta sotto **Dalla tua libreria**. Puoi toccare un brano per passarli subito, spostarli su e giù, rimuoverli singolarmente o usare **Rimuovi tutti** per pulire solo la coda personale. I numeri di posizione non ci sono: contano i titoli e l'ordine.
+
+---
+
+## Scaricare
+
+Nella scheda **Download** incolli l'URL di un brano o di una playlist. Per le playlist scegli quali brani scaricare prima di avviare la coda. Il progresso è in tempo reale e la coda si può annullare o pulire.
+
+Gramsci scarica l'audio in una cartella privata e lo copia nella cartella scelta tramite Storage Access Framework, con permessi persistenti. Non serve installare Python o ffmpeg sul dispositivo: `yt-dlp` è integrato nell'app tramite Chaquopy.
 
 ---
 
 ## I tuoi file restano tuoi
 
-Quando scarichi un brano, Gramsci copia nella cartella scelta l'audio, un piccolo file `.gramsci-<id>.info.json` con titolo, artista, album e durata, e la copertina `.gramsci-<id>.jpg`. Sono file normali, nella tua cartella: se disinstalli l'app, il database e le copertine private spariscono, ma quei dati restano. Al primo avvio dopo la reinstallazione basta riselezionare la cartella e avviare la scansione: la libreria torna a mostrare i titoli veri invece dei nomi file e le copertine originali.
+Ogni download genera tre file nella cartella che hai scelto: l'audio, `.gramsci-<id>.info.json` con titolo, artista, album e durata, e `.gramsci-<id>.jpg` con la copertina. Sono file normali: se disinstalli l'app, il database e le copertine private spariscono, ma quei dati restano. Dopo una reinstallazione basta riselezionare la cartella e avviare la scansione per ritrovare titoli e copertine originali.
 
-Per i brani scaricati prima che questo meccanismo esistesse, **Impostazioni → Recupera metadati mancanti** ricostruisce i file di supporto partendo dall'ID video presente nel nome del file.
+Per i brani scaricati prima che esistesse questo meccanismo, **Impostazioni → Recupera metadati mancanti** ricostruisce i file di supporto partendo dall'ID video presente nel nome del file. La scansione della libreria esclude gli audio di messaggistica, come WhatsApp, Telegram, Signal e simili.
+
+---
+
+## Personalizzare
+
+Dalle impostazioni puoi scegliere tema chiaro, scuro o di sistema, usare i colori Material You dinamici oppure il rosso dell'app, attivare le liste compatte e decidere se mostrare le copertine. La versione installata è indicata accanto a **Aggiornamenti**. Il controllo automatico all'avvio si può disattivare ed è disponibile anche la verifica manuale.
+
+Il repository degli aggiornamenti è `agentesocialista/Gramsci_musicdownloader`, fissato nell'app: non si può cambiare dall'interfaccia. Se è disponibile una release più nuova, Gramsci propone il download e l'installazione dell'APK.
 
 ---
 
 ## Come funziona
-
-Il download è affidato a `yt-dlp`, integrato nell'app tramite Chaquopy: non serve installare Python o ffmpeg sul dispositivo. Gramsci scarica l'audio in una cartella privata, lo copia nella cartella scelta usando permessi SAF persistenti e registra il brano nel database locale, insieme ai suoi file di metadati.
-
-La libreria usa Room per i metadati e DataStore per le preferenze. La scansione dei file esistenti passa da MediaStore e filtra i percorsi delle app di messaggistica. La riproduzione è gestita da Media3/ExoPlayer tramite MediaSession, così continua a schermo spento. L'URL del repository degli aggiornamenti è una costante compilata nell'app: l'utente può solo decidere se controllare all'avvio, non cambiare la fonte.
-
----
-
-## Installazione
-
-Scarica l'APK della [ultima release](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) e installalo direttamente sul dispositivo.
-
-- Package: `com.gramsci.app`
-- Android 8.0 (API 26) o successivo
-- APK firmato, pensato per il sideload
-
-Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria, con suggerimento `Music/Gramsci-Downloads`), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale). La cartella può essere cambiata in seguito dalle impostazioni.
-
----
-
-## Aggiornamenti
-
-All'apertura Gramsci interroga la release più recente del repository e, se la versione pubblicata è più nuova di quella installata, propone il download e l'installazione dell'APK. Il repository di riferimento è `agentesocialista/Gramsci_musicdownloader` e non è modificabile dall'interfaccia. Il controllo automatico si può disattivare da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è disponibile anche un pulsante per la verifica manuale.
-
----
-
-## Costruito con
 
 | | |
 |---|---|
@@ -91,11 +68,15 @@ All'apertura Gramsci interroga la release più recente del repository e, se la v
 | File | Storage Access Framework, MediaStore |
 | Aggiornamenti | GitHub Releases API |
 
+La libreria usa Room per i metadati e DataStore per le preferenze. La scansione passa da MediaStore e filtra i percorsi delle app di messaggistica. La riproduzione è gestita da Media3/ExoPlayer, così continua a schermo spento.
+
 ---
 
-## Sviluppo
+## Installazione e sviluppo
 
-Il progetto usa Gradle con JDK 17 e Android SDK 35. Se non sono già presenti sul sistema:
+Gramsci è distribuita solo come APK firmato per il sideload: non è presente negli store. Richiede Android 8.0 (API 26) o successivo; il package è `com.gramsci.app`.
+
+Per costruire l'APK serve Gradle con JDK 17 e Android SDK 35.
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -110,19 +91,17 @@ app/src/main/python     wrapper yt-dlp (probe, download, progresso, info.json)
 app/src/main/java/.../python    bridge Chaquopy
 app/src/main/java/.../data      Room, DataStore, SAF, MediaStore, metadati persistenti
 app/src/main/java/.../download  coda download e foreground service
-app/src/main/java/.../player    MediaSessionService e ViewModel
+app/src/main/java/.../player    MediaSessionService, coda utente e ViewModel
 app/src/main/java/.../ui        onboarding, schede, player, impostazioni
 app/src/main/java/.../update    controllo release GitHub
 ```
 
----
-
-## Stato
-
-Ultima release pubblicata: **0.1.2**. Il codice sorgente su `main` contiene ulteriori miglioramenti non ancora inclusi in una release: metadati persistenti accanto all'audio e recupero per i file vecchi, player impaginato come YouTube Music e seek fluido. Il progetto è collaudato su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella scelta, libreria con scansione e filtro degli audio di messaggistica, riproduzione Media3, controllo aggiornamenti e dialog per l'ottimizzazione batteria. Restano da verificare su dispositivo fisico le sessioni lunghe a schermo spento, i provider SAF su SD card e eventuali cambiamenti dei formati audio di YouTube.
+Il progetto è collaudato su Waydroid (Android 13 x86_64). Restano da verificare su dispositivo fisico le sessioni lunghe a schermo spento, i provider SAF su scheda SD ed eventuali cambiamenti dei formati audio di YouTube.
 
 ---
 
 ## Informazioni sul progetto
 
-Gramsci è stata sviluppata con l'assistenza di intelligenza artificiale, che ha supportato la progettazione, l'implementazione e la verifica delle funzionalità. Il codice sorgente è pubblico e distribuito con licenza MIT.
+Gramsci è stata sviluppata con l'assistenza di intelligenza artificiale, che ha supportato progettazione, implementazione e verifica delle funzionalità. Il codice sorgente è pubblico e distribuito con licenza MIT.
+
+L'ultima release pubblicata è **0.1.2**. Il sorgente su `main` può essere più avanti rispetto all'APK pubblicato: per provare le ultime modifiche serve costruire l'app dal codice. Nessuna nuova versione viene pubblicata senza approvazione esplicita.

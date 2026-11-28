@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -177,7 +177,7 @@ private fun DownloadCover(url: String?, settings: Settings, size: androidx.compo
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Default.MusicNote,
+                Icons.Default.PlayArrow,
                 contentDescription = null,
                 modifier = Modifier.size((size * 0.4f).coerceIn(20.dp, 96.dp)),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -25,9 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -388,25 +391,72 @@ private fun TrackCard(
     all: List<TrackEntity>,
     settings: Settings,
 ) {
-    Column(
-        modifier = Modifier
-            .width(140.dp)
-            .clickable { playerViewModel.playTrack(track, all) },
-    ) {
-        Cover(track.coverPath, settings)
-        Text(
-            track.title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.width(140.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { playerViewModel.playTrack(track, all) },
+        ) {
+            Cover(track.coverPath, settings)
+            Text(
+                track.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Text(
+                track.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.align(Alignment.TopEnd).size(32.dp),
+        ) {
+            Icon(
+                Icons.Default.MoreVert,
+                contentDescription = "Opzioni brano",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    TrackMenu(track, all, playerViewModel, menuOpen) { menuOpen = false }
+}
+
+@Composable
+private fun TrackMenu(
+    track: TrackEntity,
+    context: List<TrackEntity>,
+    playerViewModel: PlayerViewModel,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text("Riproduci ora") },
+            onClick = {
+                playerViewModel.playTrack(track, context)
+                onDismiss()
+            },
         )
-        Text(
-            track.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        DropdownMenuItem(
+            text = { Text("Riproduci dopo") },
+            onClick = {
+                playerViewModel.playNext(listOf(track))
+                onDismiss()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Aggiungi alla coda") },
+            onClick = {
+                playerViewModel.addToQueue(listOf(track))
+                onDismiss()
+            },
         )
     }
 }
@@ -438,7 +488,7 @@ private fun BoxWithIcon(showCover: Boolean, path: String?) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Default.MusicNote,
+                Icons.Default.PlayArrow,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -456,6 +506,7 @@ private fun TrackRow(
     settings: Settings,
 ) {
     val scope = rememberCoroutineScope()
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -482,7 +533,11 @@ private fun TrackRow(
                 tint = if (track.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Opzioni brano")
+        }
     }
+    TrackMenu(track, all, playerViewModel, menuOpen) { menuOpen = false }
 }
 
 @Composable
@@ -497,7 +552,7 @@ private fun SmallCover(path: String?, settings: Settings) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Default.MusicNote,
+                Icons.Default.PlayArrow,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
