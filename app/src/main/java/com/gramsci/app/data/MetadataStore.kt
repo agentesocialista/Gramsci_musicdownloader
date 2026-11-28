@@ -41,12 +41,16 @@ class MetadataStore(
             } catch (_: Exception) {
                 continue
             }
+            val title = json.optString("title").ifBlank { json.optString("track") }
+            val album = json.optString("album")
             result[base] = TrackMetadata(
-                title = json.optString("title").ifBlank { json.optString("track") },
+                title = title,
                 artist = json.optString("artist")
                     .ifBlank { json.optString("uploader") }
                     .ifBlank { json.optString("channel") },
-                album = json.optString("album"),
+                // Some YouTube videos have no album: yt-dlp puts the track name there.
+                // That is a single, not an album, so it must not appear in the album list.
+                album = if (album.equals(title, ignoreCase = true)) "" else album,
                 duration = json.optLong("duration"),
                 coverPath = restoreCover(tree, base),
             )

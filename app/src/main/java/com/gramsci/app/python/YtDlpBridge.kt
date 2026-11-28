@@ -122,7 +122,7 @@ object YtDlpBridge {
             duration = obj.optLong("duration"),
             thumbnail = if (obj.isNull("thumbnail")) null else obj.optString("thumbnail"),
             artist = obj.optString("uploader").ifBlank { obj.optString("channel") },
-            album = obj.optString("album").ifBlank { obj.optString("track") },
+            album = obj.optString("album"),
         )
     }
 

@@ -89,6 +89,25 @@ class LibraryRepository(context: Context) {
                     val fileName = rows.getString(nameColumn) ?: ""
                     val base = fileName.substringBeforeLast('.')
                     val meta = metadata[base]
+                    if (meta != null) {
+                        val known = dao.get(base)
+                        if (known != null) {
+                            // The file is already in the library under its YouTube id.
+                            // A previous scan may have added a second "device:" row for
+                            // the same audio: merge it and keep a single entry.
+                            dao.get(trackId)?.let { duplicate ->
+                                dao.upsert(
+                                    known.copy(
+                                        playCount = maxOf(known.playCount, duplicate.playCount),
+                                        favorite = known.favorite || duplicate.favorite,
+                                        dateAdded = minOf(known.dateAdded, duplicate.dateAdded),
+                                    ),
+                                )
+                                dao.delete(trackId)
+                            }
+                            continue
+                        }
+                    }
                     val uri = ContentUris.withAppendedId(
                         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                         mediaId,

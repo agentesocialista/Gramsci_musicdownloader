@@ -2,8 +2,10 @@ package com.gramsci.app.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
@@ -91,6 +94,7 @@ fun ListenScreen(
     val mostPlayed by repository.mostPlayed.collectAsState(emptyList())
     var query by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
+    var openAlbum by remember { mutableStateOf<AlbumView?>(null) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var folderMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -146,9 +150,28 @@ fun ListenScreen(
     }
 
     val albums = remember(all) {
-        all.filter { it.album.isNotBlank() }
-            .groupBy { it.album to it.artist }
-            .map { (key, tracks) -> AlbumView(key.first, key.second, tracks.first().coverPath, tracks) }
+        val seen = mutableSetOf<String>()
+        all.filter(::isRealAlbum)
+            .filter { track ->
+                val key = track.title.trim().lowercase()
+                seen.add(key)
+            }
+            .groupBy { it.album.trim() }
+            .map { (title, tracks) ->
+                val artists = tracks.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct()
+                AlbumView(
+                    title = title,
+                    artist = if (artists.size == 1) artists.first() else "Artisti vari",
+                    coverPath = tracks.firstNotNullOfOrNull { it.coverPath?.takeIf { path -> File(path).exists() } },
+                    tracks = tracks,
+                )
+            }
+            .sortedBy { it.title.lowercase() }
+    }
+
+    val openTrackAlbum: (TrackEntity) -> Unit = { track ->
+        val name = track.album.trim()
+        albums.firstOrNull { it.title.equals(name, ignoreCase = true) }?.let { openAlbum = it }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -182,7 +205,7 @@ fun ListenScreen(
                     track.album.contains(query, true)
             }
             items(filtered, key = { it.id }) { track ->
-                TrackRow(track, repository, playerViewModel, all, settings)
+                TrackRow(track, repository, playerViewModel, all, settings, openTrackAlbum)
             }
         } else if (all.isEmpty()) {
             item {
@@ -194,9 +217,9 @@ fun ListenScreen(
             }
         } else {
             item {
-                TrackSection("Continua ad ascoltare", mostPlayed.take(8), all, repository, playerViewModel, settings)
-                TrackSection("Più ascoltati", mostPlayed.take(12), all, repository, playerViewModel, settings)
-                TrackSection("Novità", all.take(12), all, repository, playerViewModel, settings)
+                TrackSection("Continua ad ascoltare", mostPlayed.take(8), all, repository, playerViewModel, settings, openTrackAlbum)
+                TrackSection("Più ascoltati", mostPlayed.take(12), all, repository, playerViewModel, settings, openTrackAlbum)
+                TrackSection("Novità", all.take(12), all, repository, playerViewModel, settings, openTrackAlbum)
                 TrackSection(
                     "Per te",
                     recommendations(all, mostPlayed),
@@ -204,10 +227,11 @@ fun ListenScreen(
                     repository,
                     playerViewModel,
                     settings,
+                    openTrackAlbum,
                 )
-                AlbumSection(albums, playerViewModel, settings)
-                TrackSection("Brani", all.take(40), all, repository, playerViewModel, settings)
-                TrackSection("Preferiti", favorites, all, repository, playerViewModel, settings)
+                AlbumSection(albums, settings) { openAlbum = it }
+                TrackSection("Brani", all.take(40), all, repository, playerViewModel, settings, openTrackAlbum)
+                TrackSection("Preferiti", favorites, all, repository, playerViewModel, settings, openTrackAlbum)
                 Spacer(Modifier.height(88.dp))
             }
         }
@@ -217,6 +241,17 @@ fun ListenScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
             ) { Text(message) }
         }
+    openAlbum?.let { album ->
+        BackHandler { openAlbum = null }
+        AlbumScreen(
+            album = album,
+            repository = repository,
+            playerViewModel = playerViewModel,
+            settings = settings,
+            onOpenAlbum = openTrackAlbum,
+            onBack = { openAlbum = null },
+        )
+    }
     }
 
     if (showSettings) {
@@ -318,6 +353,7 @@ private fun TrackSection(
     repository: LibraryRepository,
     playerViewModel: PlayerViewModel,
     settings: Settings,
+    onOpenAlbum: (TrackEntity) -> Unit,
 ) {
     if (tracks.isEmpty()) return
     Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
@@ -333,7 +369,7 @@ private fun TrackSection(
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
             items(tracks, key = { it.id }) { track ->
-                TrackCard(track, repository, playerViewModel, all, settings)
+                TrackCard(track, playerViewModel, all, settings, onOpenAlbum)
             }
         }
     }
@@ -342,8 +378,8 @@ private fun TrackSection(
 @Composable
 private fun AlbumSection(
     albums: List<AlbumView>,
-    playerViewModel: PlayerViewModel,
     settings: Settings,
+    onOpen: (AlbumView) -> Unit,
 ) {
     if (albums.isEmpty()) return
     Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
@@ -356,11 +392,11 @@ private fun AlbumSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
-            items(albums, key = { it.title + it.artist }) { album ->
+            items(albums, key = { it.title }) { album ->
                 Column(
                     modifier = Modifier
                         .width(140.dp)
-                        .clickable { playerViewModel.playAll(album.tracks) },
+                        .clickable { onOpen(album) },
                 ) {
                     Cover(album.coverPath, settings)
                     Text(
@@ -383,13 +419,82 @@ private fun AlbumSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlbumScreen(
+    album: AlbumView,
+    repository: LibraryRepository,
+    playerViewModel: PlayerViewModel,
+    settings: Settings,
+    onOpenAlbum: (TrackEntity) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        TopAppBar(
+            title = { Text("Album") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
+                }
+            },
+        )
+        LazyColumn(modifier = Modifier.fillMaxSize().weight(1f)) {
+            item {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Cover(album.coverPath, settings)
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            album.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            album.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (album.tracks.size == 1) "1 brano" else "${album.tracks.size} brani",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    TextButton(onClick = { playerViewModel.playAll(album.tracks) }) {
+                        Text("Riproduci tutto")
+                    }
+                    TextButton(onClick = { playerViewModel.addToQueue(album.tracks) }) {
+                        Text("Aggiungi alla coda")
+                    }
+                }
+            }
+            items(album.tracks, key = { it.id }) { track ->
+                TrackRow(track, repository, playerViewModel, album.tracks, settings, onOpenAlbum)
+            }
+            item { Spacer(Modifier.height(88.dp)) }
+        }
+    }
+}
+
 @Composable
 private fun TrackCard(
     track: TrackEntity,
-    repository: LibraryRepository,
     playerViewModel: PlayerViewModel,
     all: List<TrackEntity>,
     settings: Settings,
+    onOpenAlbum: (TrackEntity) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier = Modifier.width(140.dp)) {
@@ -425,7 +530,7 @@ private fun TrackCard(
             )
         }
     }
-    TrackMenu(track, all, playerViewModel, menuOpen) { menuOpen = false }
+    TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
 }
 
 @Composable
@@ -434,9 +539,19 @@ private fun TrackMenu(
     context: List<TrackEntity>,
     playerViewModel: PlayerViewModel,
     expanded: Boolean,
+    onOpenAlbum: (TrackEntity) -> Unit,
     onDismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (isRealAlbum(track)) {
+            DropdownMenuItem(
+                text = { Text("Vai all'album") },
+                onClick = {
+                    onOpenAlbum(track)
+                    onDismiss()
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text("Riproduci ora") },
             onClick = {
@@ -504,6 +619,7 @@ private fun TrackRow(
     playerViewModel: PlayerViewModel,
     all: List<TrackEntity>,
     settings: Settings,
+    onOpenAlbum: (TrackEntity) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
@@ -537,7 +653,7 @@ private fun TrackRow(
             Icon(Icons.Default.MoreVert, contentDescription = "Opzioni brano")
         }
     }
-    TrackMenu(track, all, playerViewModel, menuOpen) { menuOpen = false }
+    TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
 }
 
 @Composable
@@ -559,6 +675,14 @@ private fun SmallCover(path: String?, settings: Settings) {
             )
         }
     }
+}
+
+/** Esclude i falsi album: titoli dei video e valori segnaposto di MediaStore. */
+private fun isRealAlbum(track: TrackEntity): Boolean {
+    val album = track.album.trim()
+    return album.isNotBlank() &&
+        album.lowercase() !in setOf("null", "<unknown>", "unknown") &&
+        !album.equals(track.title.trim(), ignoreCase = true)
 }
 
 private fun recommendations(all: List<TrackEntity>, mostPlayed: List<TrackEntity>): List<TrackEntity> {

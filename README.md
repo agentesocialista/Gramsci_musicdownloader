@@ -22,6 +22,8 @@ Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbl
 
 La scheda **Ascolto** raccoglie la libreria: brani, album, preferiti, brani più ascoltati e suggerimenti calcolati sul dispositivo. La ricerca filtra per titolo, artista e album. La riproduzione continua in background con notifica e MediaSession.
 
+La sezione **Album** mostra solo album veri, raggruppati per nome e non per singolo artista: toccandone uno si apre la pagina con copertina, elenco dei brani, **Riproduci tutto** e **Aggiungi alla coda**. Lo stesso menu **⋯** di ogni brano include **Vai all'album**, che apre quella stessa pagina. I video senza un album reale non finiscono nell'elenco.
+
 Il player si apre toccando il mini player in basso ed è impaginato come quello di YouTube Music, senza la sezione testi: copertina grande, titolo, artista e album, barra di avanzamento con tempo trascorso e rimanente, shuffle, precedente, play/pausa, successivo e ripeti in basso. Preferito e coda sono subito sotto. Durante il trascinamento della barra la posizione non viene riscritta a ogni movimento: il salto si applica al rilascio, così lo scorrimento resta fluido. Quando un brano non ha copertina, al suo posto compare una freccia di riproduzione dentro un riquadro discreto.
 
 ### La coda
