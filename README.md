@@ -1,64 +1,120 @@
 # Gramsci
 
-App Android per scaricare e ascoltare musica offline. Usa yt-dlp (tramite Chaquopy) per i download, SAF per la cartella scelta dall'utente e Media3 per la riproduzione in background.
+**La tua musica, ovunque. Anche senza rete.**
 
-## Build
+Gramsci è un'app Android open source che scarica brani e playlist da YouTube con `yt-dlp` e li riproduce offline. Nessun account, nessun servizio cloud: i file finiscono nella cartella che scegli tu, sul tuo dispositivo.
 
-L'ambiente di sviluppo non ha JDK e Android SDK di sistema; sono stati installati localmente in:
+[Repository](https://github.com/agentesocialista/Gramsci_musicdownloader) · [Release e APK](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) · [Segnala un problema](https://github.com/agentesocialista/Gramsci_musicdownloader/issues)
 
-- JDK 17: `/home/alecre/.local/share/gramsci-tools/jdk`
-- Android SDK 35: `/home/alecre/.local/share/gramsci-tools/android-sdk`
+---
 
-Comando per ricostruire l'APK:
+## L'app in immagini
+
+| La libreria | I download |
+|:---:|:---:|
+| ![Schermata Ascolto](docs/screenshots/01-ascolto.png) | ![Schermata Download](docs/screenshots/02-download.png) |
+
+| Il player | Le impostazioni |
+|:---:|:---:|
+| ![Player espanso](docs/screenshots/03-player.png) | ![Impostazioni](docs/screenshots/04-impostazioni.png) |
+
+<details>
+<summary>Primo avvio</summary>
+
+| Scelta della cartella | Permessi |
+|:---:|:---:|
+| ![Onboarding cartella](docs/screenshots/00-onboarding-cartella.png) | ![Onboarding permessi](docs/screenshots/00b-onboarding-permessi.png) |
+
+</details>
+
+---
+
+## Cosa fa
+
+**Ascolta**
+- Libreria con brani, album, EP, preferiti, "Più ascoltati" e suggerimenti calcolati localmente
+- Ricerca istantanea per titolo, artista e album
+- Scansione della musica già presente sul dispositivo
+- Copertine e liste compatte, configurabili
+
+**Scarica**
+- Incolla un link di un brano o di una playlist
+- Per le playlist scegli quali brani scaricare prima di avviare la coda
+- Progresso in tempo reale, annulla e pulisci la coda
+- Salvataggio nella cartella scelta tramite Storage Access Framework
+
+**Riproduci**
+- Mini player espandibile in stile Spotify / YouTube Music
+- Copertina, seek, coda, brano successivo/precedente
+- Shuffle, ripeti tutto e ripeti uno, preferiti
+- Riproduzione in background con notifica e MediaSession
+
+**Personalizza**
+- Tema chiaro, scuro o di sistema
+- Colori dell'app in rosso oppure Material You dinamici
+- Aggiornamenti automatici dalle release GitHub, attivabili e disattivabili
+
+---
+
+## Installazione
+
+Scarica l'APK della [ultima release](https://github.com/agentesocialista/Gramsci_musicdownloader/releases/latest) e installalo direttamente sul dispositivo.
+
+- Package: `com.gramsci.app`
+- Android 8.0 (API 26) o successivo
+- APK firmato, adatto al sideload
+
+Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale).
+
+---
+
+## Aggiornamenti
+
+All'apertura Gramsci controlla la release più recente del repository e, se è più nuova della versione installata, propone il download e l'installazione dell'APK. Il controllo può essere disattivata da **Impostazioni → Aggiornamenti → Controlla all'avvio**, dove è anche possibile cambiare il repository (`owner/repo`).
+
+---
+
+## Costruito con
+
+| | |
+|---|---|
+| Linguaggio | Kotlin |
+| UI | Jetpack Compose, Material 3 |
+| Audio | Media3 / ExoPlayer |
+| Dati | Room, DataStore |
+| Download | Chaquopy + `yt-dlp` |
+| File | Storage Access Framework |
+
+---
+
+## Sviluppo
+
+Il progetto usa Gradle con JDK 17 e Android SDK 35. Se non sono presenti a livello di sistema:
 
 ```bash
-export JAVA_HOME=/home/alecre/.local/share/gramsci-tools/jdk
+export JAVA_HOME=/path/to/jdk17
 export PATH="$JAVA_HOME/bin:$PATH"
 ./gradlew assembleRelease --no-daemon
 ```
 
-APK generato:
+L'APK viene generato in `app/build/outputs/apk/release/app-release.apk`.
+
+Struttura del sorgente:
 
 ```
-app/build/outputs/apk/release/app-release.apk
+app/src/main/python     wrapper yt-dlp (probe, download, progresso)
+app/src/main/java/.../python    bridge Chaquopy
+app/src/main/java/.../data      Room, DataStore, SAF, MediaStore
+app/src/main/java/.../download  coda download e foreground service
+app/src/main/java/.../player    MediaSessionService e ViewModel
+app/src/main/java/.../ui        onboarding, schede, player, impostazioni
+app/src/main/java/.../update    controllo release GitHub
 ```
 
-L'APK è firmato con il keystore debug di Android (`signingConfigs.debug`), sufficiente per installazione diretta. Package: `com.gramsci.app`, minSdk 26, targetSdk 35, versione 0.1.0.
+---
 
-## Struttura
+## Stato
 
-- `app/src/main/python/gramsci_downloader.py`: wrapper yt-dlp (probe, download, progress).
-- `app/src/main/java/com/gramsci/app/python`: bridge Chaquopy.
-- `.../data`: Room, DataStore, Storage Access Framework.
-- `.../download`: coda download e foreground service.
-- `.../player`: MediaSessionService e ViewModel del player.
-- `.../ui`: onboarding, scheda Download, scheda Ascolto, player comprimibile.
+Versione corrente: **0.1.0**. Collaudata su Waydroid (Android 13 x86_64): onboarding, download fino al completamento senza crash, salvataggio nella cartella Musica, libreria, riproduzione Media3, player espanso, scansione dei file presenti e controllo aggiornamenti.
 
-## Stato attuale
-
-Implementati: onboarding in 3 passaggi, download di brani e playlist con selezione, copia nella cartella SAF, libreria locale con preferiti e statistiche, scansione della musica già presente sul dispositivo, player con mini player espandibile e coda, temi Material 3 (colori app o colori di sistema).
-
-Correzioni dal `todo.txt`:
-
-- crash dopo l'avvio del download: `DocumentsContract.createDocument` richiede un URI `document://` (non `tree://`); inoltre qualsiasi eccezione durante l'elaborazione di un elemento della coda viene ora convertita in errore della coda invece di terminare il processo.
-- le icone dei permessi nell'onboarding mostrano lo stato (X quando non attivo, spunta quando attivo) e si aggiornano al ritorno dalle impostazioni di sistema.
-- il contenuto dell'onboarding e della schermata principale è spostato sotto la barra di stato; il mini player è ancorato in basso sopra la barra di navigazione.
-- scansione della musica esistente tramite MediaStore (icona nella barra superiore della scheda Ascolto).
-
-## Repository e aggiornamenti
-
-Il progetto è pubblicato come open source all'indirizzo:
-
-```
-https://github.com/agentesocialista/Gramsci_musicdownloader
-```
-
-Gli aggiornamenti automatici sono **attivi**: all'apertura l'app interroga `releases/latest` del repository e propone il download/installazione dell'APK quando la versione pubblicata è più recente. La funzione può essere disattivata con l'interruttore "Controlla all'avvio" nelle impostazioni, dove è anche possibile modificare la repository (`owner/repo`).
-
-La prima release è `v0.1.0`, con l'APK allegato: https://github.com/agentesocialista/Gramsci_musicdownloader/releases/tag/v0.1.0
-
-## Collaudo
-
-Eseguito su Waydroid (Android 13 x86_64) collegato via ADB: onboarding completo, download di un video YouTube fino al 100% senza crash, salvataggio del file nella cartella Musica, presenza del brano in libreria, riproduzione attiva con Media3, player espanso con coda/shuffle/ripeti, scansione della musica del dispositivo.
-
-Da verificare su dispositivo reale: riproduzione a schermo spento, comportamento dei provider SAF su SD card, eventuali cambiamenti del formato audio di YouTube.
+Da verificare su dispositivo fisico: riproduzione a schermo spento per sessioni lunghe, provider SAF su SD card, eventuali variazioni dei formati audio di YouTube.
