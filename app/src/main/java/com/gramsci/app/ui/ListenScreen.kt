@@ -560,18 +560,17 @@ private fun TrackCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
-            onClick = { menuOpen = true },
-            modifier = Modifier.align(Alignment.TopEnd).size(32.dp),
-        ) {
-            Icon(
-                Icons.Default.MoreVert,
-                contentDescription = "Opzioni brano",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Box(modifier = Modifier.align(Alignment.TopEnd).size(32.dp)) {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = "Opzioni brano",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
         }
     }
-    TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
 }
 
 @Composable
@@ -690,11 +689,13 @@ private fun TrackRow(
                 tint = if (track.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Opzioni brano")
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Opzioni brano")
+            }
+            TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
         }
     }
-    TrackMenu(track, all, playerViewModel, menuOpen, onOpenAlbum) { menuOpen = false }
 }
 
 @Composable
