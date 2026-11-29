@@ -12,7 +12,7 @@ Gramsci è un'app Android open source che scarica brani e playlist da YouTube co
 
 Gramsci nasce con due idee semplici: quello che scarichi deve essere un file normale, accessibile anche senza l'app; quello che ascolti deve restare a portata di pollice.
 
-L'interfaccia usa Material 3 con un solo accento rosso, in tema chiaro e scuro. L'icona è una nota musicale bianca su sfondo rosso. Al posto delle emoji ci sono icone, niente gradienti e nessun colore decorativo: ogni elemento visivo ha una funzione. Le animazioni sono quelle del sistema, fluide e senza effetto.
+L'interfaccia usa Material 3 con un solo accento rosso, in tema chiaro e scuro. L'icona è un ritratto con le cuffie, centrato sul volto. Al posto delle emoji ci sono icone, niente gradienti e nessun colore decorativo: ogni elemento visivo ha una funzione. Le animazioni sono quelle del sistema, fluide e senza effetto.
 
 Al primo avvio l'app chiede tre cose: la cartella in cui salvare la musica (obbligatoria, con il suggerimento `Music/Gramsci-Downloads`), i permessi per scaricare e riprodurre a schermo spento (obbligatori) e l'aspetto (opzionale). La cartella si può cambiare in qualsiasi momento dalle impostazioni.
 
@@ -108,4 +108,4 @@ Il progetto è collaudato su Waydroid (Android 13 x86_64). Restano da verificare
 
 Gramsci è stata sviluppata con l'assistenza di intelligenza artificiale, che ha supportato progettazione, implementazione e verifica delle funzionalità. Il codice sorgente è pubblico e distribuito con licenza MIT.
 
-L'ultima release pubblicata è **0.1.4**. Il sorgente su `main` può essere più avanti rispetto all'APK pubblicato: per provare le ultime modifiche serve costruire l'app dal codice. Nessuna nuova versione viene pubblicata senza approvazione esplicita.
+L'ultima release pubblicata è **0.1.5**. Il sorgente su `main` può essere più avanti rispetto all'APK pubblicato: per provare le ultime modifiche serve costruire l'app dal codice. Nessuna nuova versione viene pubblicata senza approvazione esplicita.
