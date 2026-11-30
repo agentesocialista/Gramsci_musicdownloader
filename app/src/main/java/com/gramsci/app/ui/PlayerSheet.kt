@@ -2,6 +2,7 @@ package com.gramsci.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,14 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,8 +61,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -365,6 +369,17 @@ private fun ExpandedPlayer(
         } else {
             Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { playerViewModel.toggleShuffle() }) {
+                        Icon(
+                            Icons.Default.Shuffle,
+                            contentDescription = "Ordine casuale",
+                            tint = if (ui.shuffle) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
                     Text(
                         "Coda",
                         style = MaterialTheme.typography.titleMedium,
@@ -372,7 +387,7 @@ private fun ExpandedPlayer(
                     )
                     TextButton(onClick = { showAdd = true }) { Text("Aggiungi brani") }
                 }
-                val upcoming = ui.queue.drop(ui.currentIndex + 1)
+                val upcoming = ui.queue.drop(1)
                 val userItems = upcoming.filter { it.origin != QueueOrigin.AUTOMATIC }
                 val autoItems = upcoming.filter { it.origin == QueueOrigin.AUTOMATIC }
                 if (upcoming.isEmpty()) {
@@ -401,8 +416,15 @@ private fun ExpandedPlayer(
                                 }
                             }
                         }
-                        items(userItems, key = { it.index }) { item ->
-                            QueueTrackRow(item, ui.currentIndex, ui.queue.lastIndex, settings, playerViewModel)
+                        items(userItems, key = { it.key }) { item ->
+                            QueueTrackRow(
+                                item = item,
+                                settings = settings,
+                                playerViewModel = playerViewModel,
+                                onReorder = { steps ->
+                                    playerViewModel.moveQueueItem(item.key, steps, true)
+                                },
+                            )
                         }
                     }
                     if (autoItems.isNotEmpty()) {
@@ -414,8 +436,15 @@ private fun ExpandedPlayer(
                                 modifier = Modifier.padding(vertical = 8.dp),
                             )
                         }
-                        items(autoItems, key = { it.index }) { item ->
-                            QueueTrackRow(item, ui.currentIndex, ui.queue.lastIndex, settings, playerViewModel)
+                        items(autoItems, key = { it.key }) { item ->
+                            QueueTrackRow(
+                                item = item,
+                                settings = settings,
+                                playerViewModel = playerViewModel,
+                                onReorder = { steps ->
+                                    playerViewModel.moveQueueItem(item.key, steps, false)
+                                },
+                            )
                         }
                     }
                 }
@@ -437,15 +466,62 @@ private fun ExpandedPlayer(
 @Composable
 private fun QueueTrackRow(
     item: QueueItem,
-    currentIndex: Int,
-    lastIndex: Int,
     settings: Settings,
     playerViewModel: PlayerViewModel,
+    onReorder: (Int) -> Unit,
 ) {
+    val rowHeightPx = with(LocalDensity.current) { 60.dp.toPx() }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var lastSteps by remember { mutableIntStateOf(0) }
+    var dragging by remember { mutableStateOf(false) }
+
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(
+                    alpha = if (dragging) 0.45f else 0f,
+                ),
+            )
+            .pointerInput(item.key) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        dragging = true
+                        dragY = 0f
+                        lastSteps = 0
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragY += amount.y
+                        val steps = (dragY / rowHeightPx).toInt()
+                        if (steps != lastSteps) {
+                            onReorder(steps - lastSteps)
+                            lastSteps = steps
+                        }
+                    },
+                    onDragEnd = {
+                        dragging = false
+                        dragY = 0f
+                        lastSteps = 0
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragY = 0f
+                        lastSteps = 0
+                    },
+                )
+            }
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            Icons.Default.Reorder,
+            contentDescription = "Trascina per riordinare",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(12.dp))
         CoverBox(item.coverPath, settings, 48.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -472,12 +548,6 @@ private fun QueueTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        IconButton(onClick = { playerViewModel.moveInQueue(item.index, (item.index - 1).coerceAtLeast(currentIndex + 1)) }) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Sposta su")
-        }
-        IconButton(onClick = { playerViewModel.moveInQueue(item.index, (item.index + 1).coerceAtMost(lastIndex)) }) {
-            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Sposta giù")
         }
         IconButton(onClick = { playerViewModel.removeFromQueue(item.index) }) {
             Icon(Icons.Default.Close, contentDescription = "Rimuovi dalla coda")

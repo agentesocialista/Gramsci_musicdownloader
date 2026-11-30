@@ -16,6 +16,7 @@ data class TrackMetadata(
     val album: String,
     val duration: Long,
     val coverPath: String?,
+    val trackNumber: Int = 0,
 )
 
 /**
@@ -55,6 +56,8 @@ class MetadataStore(
                 album = if (album.equals(title, ignoreCase = true)) "" else album,
                 duration = json.optLong("duration"),
                 coverPath = restoreCover(tree, base),
+                trackNumber = json.optInt("playlist_index")
+                    .takeIf { it > 0 } ?: json.optInt("track_number"),
             )
         }
         result
@@ -69,6 +72,11 @@ class MetadataStore(
             put("uploader", item.artist)
             put("album", item.album)
             put("duration", item.duration)
+            if (item.trackNumber > 0) {
+                put("playlist_index", item.trackNumber)
+                put("track_number", item.trackNumber)
+            }
+            if (item.trackCount > 0) put("playlist_count", item.trackCount)
             if (!item.thumbnail.isNullOrBlank()) put("thumbnail", item.thumbnail)
         }
         return writeRaw(base, json.toString(), coverPath)

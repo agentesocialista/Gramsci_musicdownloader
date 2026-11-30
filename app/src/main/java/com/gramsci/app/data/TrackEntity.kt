@@ -11,6 +11,7 @@ data class TrackEntity(
     val album: String,
     val genre: String = "",
     val duration: Long = 0,
+    val trackNumber: Int = 0,
     val contentUri: String = "",
     val coverPath: String? = null,
     val dateAdded: Long = System.currentTimeMillis(),

@@ -1,7 +1,9 @@
 package com.gramsci.app.data
 
 import android.content.ContentUris
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import com.gramsci.app.python.ProbeItem
@@ -33,6 +35,7 @@ class LibraryRepository(context: Context) {
                 album = item.album,
                 genre = "",
                 duration = item.duration,
+                trackNumber = item.trackNumber,
                 contentUri = contentUri,
                 coverPath = coverPath ?: existing?.coverPath,
                 dateAdded = existing?.dateAdded ?: System.currentTimeMillis(),
@@ -40,9 +43,86 @@ class LibraryRepository(context: Context) {
                 favorite = existing?.favorite ?: false,
             ),
         )
+        deduplicate()
     }
 
     suspend fun exists(id: String): Boolean = dao.get(id) != null
+
+    /** True when the audio behind a row is still readable. */
+    suspend fun isAvailable(id: String): Boolean = withContext(Dispatchers.IO) {
+        val track = dao.get(id) ?: return@withContext false
+        isAvailable(track)
+    }
+
+    private fun isAvailable(track: TrackEntity): Boolean {
+        val uri = Uri.parse(track.contentUri)
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return File(track.contentUri).exists()
+        return try {
+            appContext.contentResolver.openFileDescriptor(uri, "r")?.close()
+            true
+        } catch (_: SecurityException) {
+            // The SAF folder permission may be temporarily revoked: keep the row.
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Drops rows whose audio file was deleted outside the app. */
+    suspend fun removeUnavailable(): Int = withContext(Dispatchers.IO) {
+        val missing = dao.observeAll().first().filterNot(::isAvailable).map { it.id }
+        missing.forEach { dao.delete(it) }
+        missing.size
+    }
+
+    /**
+     * Merges rows pointing at the same audio file. A download and a later MediaStore
+     * import of the same file must stay a single entry in the library.
+     */
+    suspend fun deduplicate(): Int = withContext(Dispatchers.IO) {
+        val groups = dao.observeAll().first()
+            .mapNotNull { track -> fileKey(track)?.let { it to track } }
+            .groupBy({ it.first }, { it.second })
+        var removed = 0
+        groups.values.filter { it.size > 1 }.forEach { group ->
+            val keeper = group.minWithOrNull(
+                compareBy<TrackEntity> { !isAvailable(it) }
+                    .thenBy { it.id.startsWith("device:") }
+                    .thenByDescending { it.playCount }
+                    .thenBy { it.dateAdded },
+            ) ?: return@forEach
+            dao.upsert(
+                keeper.copy(
+                    contentUri = group.firstOrNull(::isAvailable)?.contentUri ?: keeper.contentUri,
+                    playCount = group.maxOf { it.playCount },
+                    favorite = group.any { it.favorite },
+                    dateAdded = group.minOf { it.dateAdded },
+                    coverPath = keeper.coverPath ?: group.firstNotNullOfOrNull { it.coverPath },
+                    trackNumber = group.firstOrNull { it.trackNumber > 0 }?.trackNumber
+                        ?: keeper.trackNumber,
+                ),
+            )
+            group.filter { it.id != keeper.id }.forEach { track ->
+                dao.delete(track.id)
+                removed++
+            }
+        }
+        removed
+    }
+
+    /** Stable identity of the audio file, shared by downloads and device imports. */
+    private fun fileKey(track: TrackEntity): String? {
+        if (!track.id.startsWith("device:")) return track.id
+        val mediaId = track.contentUri.substringAfterLast('/').toLongOrNull() ?: return null
+        val name = appContext.contentResolver.query(
+            ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId),
+            arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { rows -> if (rows.moveToNext()) rows.getString(0) else null } ?: return null
+        return name.substringBeforeLast('.')
+    }
 
     suspend fun importDeviceMusic(metadata: Map<String, TrackMetadata> = emptyMap()): Int =
         withContext(Dispatchers.IO) {
@@ -122,6 +202,7 @@ class LibraryRepository(context: Context) {
                             album = meta?.album ?: rows.getString(albumColumn) ?: "",
                             duration = meta?.duration?.takeIf { it > 0 }
                                 ?: rows.getLong(durationColumn),
+                            trackNumber = meta?.trackNumber ?: 0,
                             contentUri = uri.toString(),
                             coverPath = meta?.coverPath,
                         ),
@@ -129,6 +210,7 @@ class LibraryRepository(context: Context) {
                     count++
                 }
             }
+            deduplicate()
             count
         }
 
@@ -153,6 +235,7 @@ class LibraryRepository(context: Context) {
                         artist = meta.artist.ifBlank { track.artist },
                         album = meta.album.ifBlank { track.album },
                         duration = if (meta.duration > 0) meta.duration else track.duration,
+                        trackNumber = if (meta.trackNumber > 0) meta.trackNumber else track.trackNumber,
                         coverPath = meta.coverPath,
                     ),
                 )

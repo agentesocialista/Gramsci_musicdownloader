@@ -69,6 +69,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.gramsci.app.data.LibraryRepository
 import com.gramsci.app.data.MetadataRecovery
@@ -89,6 +91,12 @@ data class AlbumView(
     val tracks: List<TrackEntity>,
 )
 
+private enum class AlbumSort(val label: String) {
+    NUMBER("Numero traccia"),
+    TITLE("Titolo"),
+    ARTIST("Artista"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListenScreen(
@@ -107,6 +115,12 @@ fun ListenScreen(
     var folderMessage by remember { mutableStateOf<String?>(null) }
     var tagsBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch {
+            repository.removeUnavailable()
+            repository.deduplicate()
+        }
+    }
     val context = LocalContext.current
     val saf = remember { SafManager(context) }
     val metadataStore = remember(settings.folderUri) {
@@ -135,16 +149,17 @@ fun ListenScreen(
     ) { granted ->
         if (granted) {
             scope.launch {
+                val removed = repository.removeUnavailable()
                 val metadata = metadataStore.readAll()
                 val count = repository.importDeviceMusic(metadata)
                 val repaired = repository.repairMetadata(metadata)
-                scanMessage = when {
-                    count > 0 && repaired > 0 ->
-                        "$count brani importati, $repaired titoli ripristinati"
-                    count > 0 -> "$count brani importati dalla libreria del dispositivo"
-                    repaired > 0 -> "$repaired titoli ripristinati dai metadati salvati"
-                    else -> "Nessun nuovo brano trovato"
-                }
+                val merged = repository.deduplicate()
+                val details = mutableListOf<String>()
+                if (count > 0) details.add("$count brani importati")
+                if (repaired > 0) details.add("$repaired titoli ripristinati")
+                if (removed > 0) details.add("$removed brani mancanti rimossi")
+                if (merged > 0) details.add("$merged duplicati uniti")
+                scanMessage = if (details.isEmpty()) "Nessun nuovo brano trovato" else details.joinToString(", ")
             }
         } else {
             scanMessage = "Permesso di lettura negato"
@@ -159,12 +174,7 @@ fun ListenScreen(
     }
 
     val albums = remember(all) {
-        val seen = mutableSetOf<String>()
         all.filter(::isRealAlbum)
-            .filter { track ->
-                val key = track.title.trim().lowercase()
-                seen.add(key)
-            }
             .groupBy { it.album.trim() }
             .map { (title, tracks) ->
                 val artists = tracks.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct()
@@ -172,7 +182,11 @@ fun ListenScreen(
                     title = title,
                     artist = if (artists.size == 1) artists.first() else "Artisti vari",
                     coverPath = tracks.firstNotNullOfOrNull { it.coverPath?.takeIf { path -> File(path).exists() } },
-                    tracks = tracks,
+                    tracks = tracks.sortedWith(
+                        compareBy<TrackEntity> {
+                            if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE
+                        }.thenBy { it.title.lowercase() },
+                    ),
                 )
             }
             .sortedBy { it.title.lowercase() }
@@ -470,6 +484,25 @@ private fun AlbumScreen(
     onOpenAlbum: (TrackEntity) -> Unit,
     onBack: () -> Unit,
 ) {
+    var sort by remember(album.title) {
+        mutableStateOf(
+            if (album.tracks.any { it.trackNumber > 0 }) AlbumSort.NUMBER else AlbumSort.TITLE,
+        )
+    }
+    val sortedTracks = remember(album.tracks, sort) {
+        when (sort) {
+            AlbumSort.NUMBER -> album.tracks.sortedWith(
+                compareBy<TrackEntity> {
+                    if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE
+                }.thenBy { it.title.lowercase() },
+            )
+            AlbumSort.TITLE -> album.tracks.sortedBy { it.title.lowercase() }
+            AlbumSort.ARTIST -> album.tracks.sortedWith(
+                compareBy<TrackEntity> { it.artist.lowercase() }
+                    .thenBy { it.title.lowercase() },
+            )
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -513,16 +546,28 @@ private fun AlbumScreen(
                     }
                 }
                 Row(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    TextButton(onClick = { playerViewModel.playAll(album.tracks) }) {
+                    TextButton(onClick = { playerViewModel.playAll(sortedTracks) }) {
                         Text("Riproduci tutto")
                     }
-                    TextButton(onClick = { playerViewModel.addToQueue(album.tracks) }) {
+                    TextButton(onClick = { playerViewModel.addToQueue(sortedTracks) }) {
                         Text("Aggiungi alla coda")
                     }
                 }
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AlbumSort.entries.forEach { option ->
+                        FilterChip(
+                            selected = sort == option,
+                            onClick = { sort = option },
+                            label = { Text(option.label) },
+                        )
+                    }
+                }
             }
-            items(album.tracks, key = { it.id }) { track ->
-                TrackRow(track, repository, playerViewModel, album.tracks, settings, onOpenAlbum)
+            items(sortedTracks, key = { it.id }) { track ->
+                TrackRow(track, repository, playerViewModel, sortedTracks, settings, onOpenAlbum)
             }
             item { Spacer(Modifier.height(88.dp)) }
         }

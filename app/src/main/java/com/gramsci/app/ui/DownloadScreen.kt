@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -241,6 +242,7 @@ private fun PlaylistSelectionDialog(
     val alreadyDownloaded by produceState(initialValue = emptySet<String>(), playlist) {
         value = playlist.items.filter { repository.exists(it.id) }.map { it.id }.toSet()
     }
+    LaunchedEffect(alreadyDownloaded) { selected -= alreadyDownloaded }
     val visible = playlist.items.filter { item ->
         query.isBlank() || item.title.contains(query, true) || item.artist.contains(query, true)
     }
@@ -266,7 +268,9 @@ private fun PlaylistSelectionDialog(
                     modifier = Modifier.animateContentSize().padding(top = 8.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { selected = playlist.items.map { it.id }.toSet() }) {
+                    TextButton(onClick = {
+                        selected = playlist.items.map { it.id }.toSet() - alreadyDownloaded
+                    }) {
                         Text("Seleziona tutto")
                     }
                     TextButton(onClick = { selected = emptySet() }) { Text("Rimuovi tutto") }
@@ -308,7 +312,11 @@ private fun PlaylistSelectionDialog(
                     TextButton(onClick = onDismiss) { Text("Annulla") }
                     Button(
                         onClick = {
-                            onDownload(playlist.items.filter { it.id in selected }.map(DownloadItem::from))
+                            onDownload(
+                                playlist.items
+                                    .filter { it.id in selected && it.id !in alreadyDownloaded }
+                                    .map(DownloadItem::from),
+                            )
                         },
                         enabled = selected.isNotEmpty(),
                     ) { Text("Scarica selezionati") }

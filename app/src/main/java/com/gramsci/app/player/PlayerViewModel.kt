@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.gramsci.app.data.LibraryRepository
@@ -76,6 +77,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = refresh()
                     override fun onRepeatModeChanged(repeatMode: Int) = refresh()
+                    override fun onTimelineChanged(timeline: Timeline, reason: Int) = refresh()
                 }
                 mediaController.addListener(listener!!)
                 refresh()
@@ -91,7 +93,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun refresh() {
         val controller = _controller.value ?: return
         val item = controller.currentMediaItem
-        val queue = (0 until controller.mediaItemCount).mapNotNull { index ->
+        // Media3 mantiene la timeline nell'ordine originale: con lo shuffle attivo
+        // seguiamo l'ordine di riproduzione reale, così la coda coincide con ciò che si sente.
+        val timeline = controller.currentTimeline
+        val playbackOrder = mutableListOf<Int>()
+        var cursor = controller.currentMediaItemIndex
+        while (cursor >= 0 && cursor < controller.mediaItemCount && cursor !in playbackOrder) {
+            playbackOrder += cursor
+            cursor = timeline.getNextWindowIndex(cursor, Player.REPEAT_MODE_OFF, controller.shuffleModeEnabled)
+        }
+        (0 until controller.mediaItemCount).forEach { index ->
+            if (index !in playbackOrder) playbackOrder += index
+        }
+        val queue = playbackOrder.mapNotNull { index ->
             val mediaItem = controller.getMediaItemAt(index)
             val title = mediaItem.mediaMetadata.title?.toString() ?: return@mapNotNull null
             val key = keyOf(mediaItem)
@@ -131,22 +145,41 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playTrack(track: TrackEntity, tracks: List<TrackEntity>) {
         val controller = _controller.value ?: return
-        clearMarkers()
-        val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        controller.setMediaItems(tracks.map(::toMediaItem), startIndex, 0L)
-        controller.prepare()
-        controller.play()
-        viewModelScope.launch { repository.incrementPlay(track.id) }
+        viewModelScope.launch {
+            if (!repository.isAvailable(track.id)) {
+                repository.delete(track.id)
+                return@launch
+            }
+            val missing = tracks.filterNot { repository.isAvailable(it.id) }
+            missing.forEach { repository.delete(it.id) }
+            val missingIds = missing.map { it.id }.toSet()
+            val playable = tracks.filterNot { it.id in missingIds }
+            if (playable.isEmpty()) return@launch
+            clearMarkers()
+            val startIndex = playable.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+            controller.setMediaItems(playable.map(::toMediaItem), startIndex, 0L)
+            controller.prepare()
+            controller.play()
+            repository.incrementPlay(track.id)
+        }
     }
 
-    fun playAll(tracks: List<TrackEntity>, shuffle: Boolean = false) {
+    /** Senza parametro, mantiene lo stato dello shuffle scelto dall'utente. */
+    fun playAll(tracks: List<TrackEntity>, shuffle: Boolean? = null) {
         val controller = _controller.value ?: return
         if (tracks.isEmpty()) return
-        clearMarkers()
-        controller.setMediaItems(tracks.map(::toMediaItem), 0, 0L)
-        controller.shuffleModeEnabled = shuffle
-        controller.prepare()
-        controller.play()
+        viewModelScope.launch {
+            val missing = tracks.filterNot { repository.isAvailable(it.id) }
+            missing.forEach { repository.delete(it.id) }
+            val missingIds = missing.map { it.id }.toSet()
+            val playable = tracks.filterNot { it.id in missingIds }
+            if (playable.isEmpty()) return@launch
+            clearMarkers()
+            controller.setMediaItems(playable.map(::toMediaItem), 0, 0L)
+            if (shuffle != null) controller.shuffleModeEnabled = shuffle
+            controller.prepare()
+            controller.play()
+        }
     }
 
     /** Aggiunge brani in fondo alla coda, come "Aggiungi alla coda" di YouTube Music. */
@@ -213,6 +246,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleShuffle() {
         val controller = _controller.value ?: return
         controller.shuffleModeEnabled = !controller.shuffleModeEnabled
+        refresh()
     }
 
     fun cycleRepeat() {
@@ -226,6 +260,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skipToQueueItem(index: Int) {
         val controller = _controller.value ?: return
+        if (index !in 0 until controller.mediaItemCount) return
         val key = keyOf(controller.getMediaItemAt(index))
         userQueueIds -= key
         playNextIds -= key
@@ -234,13 +269,41 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeFromQueue(index: Int) {
         val controller = _controller.value ?: return
+        if (index !in 0 until controller.mediaItemCount) return
         val key = keyOf(controller.getMediaItemAt(index))
         userQueueIds -= key
         playNextIds -= key
         controller.removeMediaItem(index)
+        refresh()
     }
 
-    fun moveInQueue(from: Int, to: Int) = _controller.value?.moveMediaItem(from, to)
+    fun moveInQueue(from: Int, to: Int) {
+        val controller = _controller.value ?: return
+        if (from !in 0 until controller.mediaItemCount) return
+        if (to !in 0 until controller.mediaItemCount || from == to) return
+        controller.moveMediaItem(from, to)
+        refresh()
+    }
+
+    /**
+     * Riordina con il trascinamento senza fidarsi di indici memorizzati nella UI:
+     * la coda può essere cambiata da un altro evento mentre il dito è ancora fermo.
+     */
+    fun moveQueueItem(key: String, steps: Int, onlyUserQueue: Boolean) {
+        val controller = _controller.value ?: return
+        val keys = (0 until controller.mediaItemCount).map { keyOf(controller.getMediaItemAt(it)) }
+        val from = keys.indexOf(key)
+        if (from <= controller.currentMediaItemIndex) return
+        val allowed = (controller.currentMediaItemIndex + 1 until keys.size).filter { index ->
+            val userItem = keys[index] in userQueueIds || keys[index] in playNextIds
+            userItem == onlyUserQueue
+        }
+        val position = allowed.indexOf(from)
+        if (position < 0 || steps == 0) return
+        val target = (position + steps).coerceIn(0, allowed.lastIndex)
+        if (target == position) return
+        moveInQueue(from, allowed[target])
+    }
 
     private fun toMediaItem(track: TrackEntity): MediaItem {
         val metadata = MediaMetadata.Builder()
