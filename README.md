@@ -108,4 +108,4 @@ Il progetto è collaudato su Waydroid (Android 13 x86_64). Restano da verificare
 
 Gramsci è stata sviluppata con l'assistenza di intelligenza artificiale, che ha supportato progettazione, implementazione e verifica delle funzionalità. Il codice sorgente è pubblico e distribuito con licenza MIT.
 
-L'ultima release pubblicata è **0.1.5**. Il sorgente su `main` può essere più avanti rispetto all'APK pubblicato: per provare le ultime modifiche serve costruire l'app dal codice. Nessuna nuova versione viene pubblicata senza approvazione esplicita.
+L'ultima release pubblicata è **0.1.6**. Il sorgente su `main` può essere più avanti rispetto all'APK pubblicato: per provare le ultime modifiche serve costruire l'app dal codice. Nessuna nuova versione viene pubblicata senza approvazione esplicita.
